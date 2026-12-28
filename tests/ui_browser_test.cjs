@@ -210,7 +210,7 @@ async function run() {
       renderDistance: ['Render Distance', '渲染距离'],
       customSkin: ['Custom Skin', '自定义皮肤'], bladeSlash: ['Hand Outline', '刀光'],
       playerHighlight: ['Player Highlight', '人物高亮'], targetHud: ['TargetHUD', '目标信息'],
-      noFireShake: ['No Fire Shake', '开枪无抖动'], aimAssist: ['辅助瞄准', '辅助瞄准'],
+      noFireShake: ['No Fire Shake', '开枪无抖动'], aimAssist: ['Target Assist', '辅助瞄准'],
       guiScale: ['GUI Scale', '菜单缩放'], chinese: ['Chinese', '中文界面'], binds: ['Key Bindings', '按键绑定'],
     };
     const result = await pageCdp.evaluate(`(async () => {
@@ -711,7 +711,7 @@ async function run() {
 
       click(category('Legit'));
       await waitFor(() => category('Legit').dataset.active === '1' && card('watermark').hidden && !card('aimAssist').hidden, 'Legit category');
-      await check('Legit exposes 辅助瞄准 and gently damps mouse input near enemies without snapping view', async () => {
+      await check('Legit exposes Target Assist / 辅助瞄准 and gently damps mouse input near enemies without snapping view', async () => {
         assert(JSON.stringify(visibleCards()) === JSON.stringify(['aimAssist']), 'Legit modules mismatch');
         const aimCard = card('aimAssist');
         const head = aimCard.querySelector('.pe-mod-head');
@@ -764,7 +764,7 @@ async function run() {
         click(category('Search'));
         await waitFor(() => category('Search').dataset.active === '1', 'Search category');
         const search = document.querySelector('.pe-search input');
-        for (const [term, key] of [['Watermark', 'watermark'], ['镜头视野', 'viewFov'], ['渲染距离', 'renderDistance'], ['Render Distance', 'renderDistance'], ['自定义皮肤', 'customSkin'], ['刀光', 'bladeSlash'], ['人物高亮', 'playerHighlight'], ['目标信息', 'targetHud'], ['TargetHUD', 'targetHud'], ['菜单缩放', 'guiScale'], ['功能列表', 'arraylist'], ['中文界面', 'chinese'], ['开枪无抖动', 'noFireShake'], ['辅助瞄准', 'aimAssist']]) {
+        for (const [term, key] of [['Watermark', 'watermark'], ['镜头视野', 'viewFov'], ['渲染距离', 'renderDistance'], ['Render Distance', 'renderDistance'], ['自定义皮肤', 'customSkin'], ['刀光', 'bladeSlash'], ['人物高亮', 'playerHighlight'], ['目标信息', 'targetHud'], ['TargetHUD', 'targetHud'], ['菜单缩放', 'guiScale'], ['功能列表', 'arraylist'], ['中文界面', 'chinese'], ['开枪无抖动', 'noFireShake'], ['Target Assist', 'aimAssist'], ['辅助瞄准', 'aimAssist']]) {
           search.value = term; search.dispatchEvent(new Event('input', { bubbles: true }));
           assert(JSON.stringify(visibleCards()) === JSON.stringify([key]), term + ' search mismatch');
         }

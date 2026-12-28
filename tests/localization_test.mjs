@@ -58,7 +58,7 @@ assert.equal(translate('Glow', true), '发光');
 assert.equal(translate('TargetHUD', true), '目标信息');
 assert.equal(translate('No Fire Shake', true), '开枪无抖动');
 assert.equal(translate('Render Distance', true), '渲染距离');
-assert.equal(translate('辅助瞄准', true), '辅助瞄准');
+assert.equal(translate('Target Assist', true), '辅助瞄准');
 assert.equal(translate('Target', true), '目标');
 assert.equal(translate('Preview', true), '预览');
 assert.equal(translate('Target information', true), '当前目标信息');

@@ -134,7 +134,7 @@ check('retained UI items have matching bilingual metadata without removed featur
   assert.equal(api.translate('Glow', true), '发光');
   assert.equal(api.translate('TargetHUD', true), '目标信息');
   assert.equal(api.translate('No Fire Shake', true), '开枪无抖动');
-  assert.equal(api.translate('辅助瞄准', true), '辅助瞄准');
+  assert.equal(api.translate('Target Assist', true), '辅助瞄准');
   assert.equal(api.translate('Render Distance', true), '渲染距离');
   assert.equal(api.translate('Target', true), '目标');
   assert.equal(api.translate('Preview', true), '预览');

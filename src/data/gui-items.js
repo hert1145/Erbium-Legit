@@ -23,7 +23,7 @@
     "playerHighlightGlow": ["Glow", "发光"],
     "targetHud": ["TargetHUD", "目标信息"],
     "noFireShake": ["No Fire Shake", "开枪无抖动"],
-    "aimAssist": ["辅助瞄准", "辅助瞄准"],
+    "aimAssist": ["Target Assist", "辅助瞄准"],
     "guiScale": ["GUI Scale", "菜单缩放"],
     "chinese": ["Chinese", "中文界面"],
     "binds": ["Key Bindings", "按键绑定"]

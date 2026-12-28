@@ -21,7 +21,7 @@ Erbium-Legit 是面向 Bilibili Potato Epic 的拆分源码用户脚本工程，
 
 ### Legit / 合法
 
-- **辅助瞄准**：准星靠近敌方玩家或人机时轻微降低鼠标转动速度，阻尼很小；不会自动吸附或锁定敌人，不改变后坐力与射击逻辑，对队友、隔墙目标、死亡或隐身目标无效。
+- **Target Assist / 辅助瞄准**：准星靠近敌方玩家或人机时轻微降低鼠标转动速度，阻尼很小；不会自动吸附或锁定敌人，不改变后坐力与射击逻辑，对队友、隔墙目标、死亡或隐身目标无效。
 
 ### Misc / 杂项
 
@@ -54,8 +54,8 @@ npm run check
 ```text
 built   dist/Erbium-Legit.user.js
 version 0.1.1
-size    846903
-sha256  599C5B2806C825068FE6971AA19DF2357865E3E50D84A4D1CB9DA10DDA5E9664
+size    846912
+sha256  DAFE4EDADBE8CDE84DCA2E435F5E5A8E96EB77768A13A5EF56E83306ED8B744A
 ```
 
 构建是纯拼接：`build.mjs` 按 `PARTS` 顺序读取 `src/` 片段，替换字体与版本占位符后写出，不做压缩或转译。请修改 `src/`、`assets/` 与构建配置，不要直接修改 `dist/` 产物。
