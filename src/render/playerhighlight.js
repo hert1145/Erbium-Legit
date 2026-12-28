@@ -1,10 +1,13 @@
   const PLAYER_HIGHLIGHT_TEXTURE_KEY = '@erbium_player_highlight';
   const PLAYER_HIGHLIGHT_BOT_TEXTURE_KEY = '@erbium_player_highlight_bot';
+  const PLAYER_HIGHLIGHT_TEAMMATE_TEXTURE_KEY = '@erbium_player_highlight_teammate';
   const PLAYER_HIGHLIGHT_DEFAULT_COLOR = '#FFFFFF';
-  const playerHighlightCanvasState = { player: null, bot: null };
+  const PLAYER_HIGHLIGHT_TEAMMATE_DEFAULT_COLOR = '#55FF55';
+  const playerHighlightCanvasState = { player: null, bot: null, teammate: null };
   const playerHighlightTextureState = {
     player: { owner: null, color: '' },
     bot: { owner: null, color: '' },
+    teammate: { owner: null, color: '' },
   };
   let playerHighlightGlowCanvas = null;
   let playerHighlightGlowCtx = null;
@@ -20,12 +23,18 @@
     return !!(cfg.playerHighlight && cfg.playerHighlightGlow);
   }
 
+  function playerHighlightIsTeammate(entity) {
+    if (!entity || typeof entity !== 'object') return false;
+    return !!(entity.xzMate === true || entity.mate === true || entity.isTeammate === true);
+  }
+
   function playerHighlightIsBot(entity) {
     if (!entity || typeof entity !== 'object') return false;
     return !!(entity.xzeBot || entity.bot === true || entity.isBot === true);
   }
 
   function playerHighlightCategory(game, entity) {
+    if (entity && (!game || entity !== game.player) && playerHighlightIsTeammate(entity)) return 'teammate';
     if (entity && (!game || entity !== game.player) && playerHighlightIsBot(entity)) return 'bot';
     return 'player';
   }
@@ -37,8 +46,10 @@
   }
 
   function playerHighlightColor(category) {
-    const raw = category === 'bot' ? cfg.playerHighlightBotColor : cfg.playerHighlightPlayerColor;
-    return typeof raw === 'string' && /^#[0-9a-f]{6}$/i.test(raw) ? raw.toUpperCase() : PLAYER_HIGHLIGHT_DEFAULT_COLOR;
+    const kind = category === 'bot' || category === 'teammate' ? category : 'player';
+    const raw = kind === 'teammate' ? cfg.playerHighlightTeammateColor : kind === 'bot' ? cfg.playerHighlightBotColor : cfg.playerHighlightPlayerColor;
+    const fallback = kind === 'teammate' ? PLAYER_HIGHLIGHT_TEAMMATE_DEFAULT_COLOR : PLAYER_HIGHLIGHT_DEFAULT_COLOR;
+    return typeof raw === 'string' && /^#[0-9a-f]{6}$/i.test(raw) ? raw.toUpperCase() : fallback;
   }
 
   function playerHighlightRgb(color) {
@@ -47,7 +58,7 @@
   }
 
   function playerHighlightCanvasForSkin(category = 'player') {
-    const kind = category === 'bot' ? 'bot' : 'player';
+    const kind = category === 'bot' || category === 'teammate' ? category : 'player';
     const color = playerHighlightColor(kind);
     let state = playerHighlightCanvasState[kind];
     if (!state) {
@@ -74,8 +85,8 @@
     if (!playerHighlightActive()) return null;
     const renderer = game && game.renderer;
     if (!renderer || typeof renderer.tex2D !== 'function') return null;
-    const kind = category === 'bot' ? 'bot' : 'player';
-    const key = kind === 'bot' ? PLAYER_HIGHLIGHT_BOT_TEXTURE_KEY : PLAYER_HIGHLIGHT_TEXTURE_KEY;
+    const kind = category === 'bot' || category === 'teammate' ? category : 'player';
+    const key = kind === 'bot' ? PLAYER_HIGHLIGHT_BOT_TEXTURE_KEY : kind === 'teammate' ? PLAYER_HIGHLIGHT_TEAMMATE_TEXTURE_KEY : PLAYER_HIGHLIGHT_TEXTURE_KEY;
     const color = playerHighlightColor(kind);
     const canvas = playerHighlightCanvasForSkin(kind);
     if (!canvas) return null;
@@ -274,7 +285,7 @@
     if (!proto || typeof proto.drawModel !== 'function' || proto.drawModel.__erbiumPlayerHighlight) return false;
     const original = proto.drawModel;
     const wrapped = function (model, texture, matrix, poses, light, env, options) {
-      if (playerHighlightGlowActive() && (texture === PLAYER_HIGHLIGHT_TEXTURE_KEY || texture === PLAYER_HIGHLIGHT_BOT_TEXTURE_KEY)) {
+      if (playerHighlightGlowActive() && (texture === PLAYER_HIGHLIGHT_TEXTURE_KEY || texture === PLAYER_HIGHLIGHT_BOT_TEXTURE_KEY || texture === PLAYER_HIGHLIGHT_TEAMMATE_TEXTURE_KEY)) {
         const next = Object.assign({}, options || {}, { bright: true });
         return original.call(this, model, texture, matrix, poses, light, env, next);
       }

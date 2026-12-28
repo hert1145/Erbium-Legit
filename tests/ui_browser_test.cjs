@@ -229,7 +229,7 @@ async function run() {
       const visibleCards = () => [...document.querySelectorAll('.pe-mod:not([hidden])')].map(node => node.dataset.module);
       const removedCards = ['legitAim', 'legitAimMode', 'legitAimFov', 'legitAimRange', 'legitAimSpeed', 'legitAimReaction', 'legitAimNoise', 'legitRecoil', 'legitRecoilStrength', 'legitRecoilSpeed', 'legitRecoilDelay', 'legitBallistics', 'legitBallisticsFov', 'legitBallisticsStrength', 'legitMoveFix', 'aim', 'silent', 'trigger', 'esp', 'name', 'hp', 'dist', 'showFov', 'tracer', 'thirdPerson', 'rollSpeed', 'bhop', 'fly', 'disabler', 'acBypass'];
 
-      await check('Erbium-Legit 0.1 UI build renders numeric version and only Render/Misc categories', async () => {
+      await check('Erbium-Legit 0.1.1 UI build renders numeric version and only Render/Misc categories', async () => {
         assert(document.querySelector('.pe-brand').childNodes[0].textContent === 'Erbium-Legit', 'brand mismatch');
         assert(document.querySelector('.pe-brand small').textContent === ${JSON.stringify(pkg.version)}, 'version display mismatch');
         assert(JSON.stringify(uiBrowserTest.GUI_CATS) === JSON.stringify(['Render', 'Misc']), 'category catalog mismatch');
@@ -446,7 +446,7 @@ async function run() {
         }
       });
 
-      await check('Player Highlight exposes player/bot colors, exclude-self and glow options and renders locally', async () => {
+      await check('Player Highlight exposes player/teammate/bot colors, exclude-self and glow options and renders locally', async () => {
         const highlightCard = card('playerHighlight');
         const head = highlightCard.querySelector('.pe-mod-head');
         click(head);
@@ -456,19 +456,21 @@ async function run() {
         assert(uiBrowserTest.cfg.playerHighlight === false && highlightCard.dataset.on === '0', 'player highlight did not disable');
         head.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }));
         await waitFor(() => highlightCard.dataset.expanded === '1', 'Player Highlight settings');
-        assert(JSON.stringify(uiBrowserTest.MODULE_GROUPS.playerHighlight) === JSON.stringify(['playerHighlightPlayerColor', 'playerHighlightBotColor', 'playerHighlightExcludeSelf', 'playerHighlightGlow']), 'player highlight options mismatch');
+        assert(JSON.stringify(uiBrowserTest.MODULE_GROUPS.playerHighlight) === JSON.stringify(['playerHighlightPlayerColor', 'playerHighlightTeammateColor', 'playerHighlightBotColor', 'playerHighlightExcludeSelf', 'playerHighlightGlow']), 'player highlight options mismatch');
         const playerColor = highlightCard.querySelector('[data-key="playerHighlightPlayerColor"] input[type="color"]');
+        const teammateColor = highlightCard.querySelector('[data-key="playerHighlightTeammateColor"] input[type="color"]');
         const botColor = highlightCard.querySelector('[data-key="playerHighlightBotColor"] input[type="color"]');
         const exclude = highlightCard.querySelector('[data-key="playerHighlightExcludeSelf"]');
         const glow = highlightCard.querySelector('[data-key="playerHighlightGlow"]');
-        assert(playerColor && botColor && exclude && glow, 'player/bot color, exclude self or glow control missing');
+        assert(playerColor && teammateColor && botColor && exclude && glow, 'player/teammate/bot color, exclude self or glow control missing');
         playerColor.value = '#12ab34'; playerColor.dispatchEvent(new Event('input', { bubbles: true }));
+        teammateColor.value = '#00ccff'; teammateColor.dispatchEvent(new Event('input', { bubbles: true }));
         botColor.value = '#ff8800'; botColor.dispatchEvent(new Event('input', { bubbles: true }));
-        assert(uiBrowserTest.cfg.playerHighlightPlayerColor === '#12AB34' && uiBrowserTest.cfg.playerHighlightBotColor === '#FF8800', 'highlight color did not update');
+        assert(uiBrowserTest.cfg.playerHighlightPlayerColor === '#12AB34' && uiBrowserTest.cfg.playerHighlightTeammateColor === '#00CCFF' && uiBrowserTest.cfg.playerHighlightBotColor === '#FF8800', 'highlight color did not update');
         click(exclude); click(glow);
         assert(uiBrowserTest.cfg.playerHighlightExcludeSelf === true && uiBrowserTest.cfg.playerHighlightGlow === true, 'highlight options did not enable');
         const storedOptions = JSON.parse(localStorage.getItem('pe_assist_cfg_v1'));
-        assert(storedOptions.playerHighlightPlayerColor === '#12AB34' && storedOptions.playerHighlightBotColor === '#FF8800', 'highlight colors were not persisted');
+        assert(storedOptions.playerHighlightPlayerColor === '#12AB34' && storedOptions.playerHighlightTeammateColor === '#00CCFF' && storedOptions.playerHighlightBotColor === '#FF8800', 'highlight colors were not persisted');
         assert(storedOptions.playerHighlightExcludeSelf === true && storedOptions.playerHighlightGlow === true, 'highlight options were not persisted');
         const oldGame = window.game;
         const previousSkins = window.Skins;
@@ -485,9 +487,10 @@ async function run() {
         };
         const local = { id: 'self', pos: [0, 0, 0], h: 1.8, dead: false, deathTime: 0 };
         const remote = { id: 'remote', type: 'player', pos: [0, 0, 0], h: 1.8, dead: false, deathTime: 0 };
+        const teammate = { id: 'mate', type: 'player', xzMate: true, pos: [0, 0, 0], h: 1.8, dead: false, deathTime: 0 };
         const bot = { id: 'bot', type: 'player', xzeBot: {}, pos: [0, 0, 0], h: 1.8, dead: false, deathTime: 0 };
         const zombie = { id: 'zombie', type: 'zombie', pos: [0, 0, 0], h: 1.8 };
-        const game = { state: 'play', player: local, perspective: 1, renderer, entities: [remote, bot, zombie], ui: {} };
+        const game = { state: 'play', player: local, perspective: 1, renderer, entities: [remote, teammate, bot, zombie], ui: {} };
         window.game = game;
         window.Skins = { texOf() { return 'orig-tex'; }, modelOf() { return 'orig-model'; }, armOf() { return 'orig-arm'; } };
         window.XZ = { fpArms() { return 'potato_fp_arms'; } };
@@ -495,22 +498,25 @@ async function run() {
         try {
           assert(uiBrowserTest.resolvePlayerHighlightTexture(game, local) === null, 'exclude self must skip the local model');
           assert(uiBrowserTest.resolvePlayerHighlightTexture(game, remote) === '@erbium_player_highlight', 'remote player highlight missing');
+          assert(uiBrowserTest.resolvePlayerHighlightTexture(game, teammate) === '@erbium_player_highlight_teammate', 'teammate highlight missing');
           assert(uiBrowserTest.resolvePlayerHighlightTexture(game, bot) === '@erbium_player_highlight_bot', 'bot highlight missing');
           assert(uiBrowserTest.resolvePlayerHighlightTexture(game, zombie) === null, 'mobs must not be highlighted');
-          assert(created.length === 2, 'player and bot highlight textures must be separate');
+          assert(created.length === 3, 'player, teammate and bot highlight textures must be separate');
           assert(created[0][0] === 64 && created[0][1] === 64 && created[0][2] === false, 'player texture dimensions mismatch');
           assert(created[0][3] === 0x12 && created[0][4] === 0xAB && created[0][5] === 0x34 && created[0][6] === 255, 'player texture color mismatch');
-          assert(created[1][3] === 0xFF && created[1][4] === 0x88 && created[1][5] === 0 && created[1][6] === 255, 'bot texture color mismatch');
-          assert(game.renderer.entityTex['@erbium_player_highlight'] && game.renderer.entityTex['@erbium_player_highlight_bot'], 'highlight textures were not stored');
+          assert(created[1][3] === 0 && created[1][4] === 0xCC && created[1][5] === 0xFF && created[1][6] === 255, 'teammate texture color mismatch');
+          assert(created[2][3] === 0xFF && created[2][4] === 0x88 && created[2][5] === 0 && created[2][6] === 255, 'bot texture color mismatch');
+          assert(game.renderer.entityTex['@erbium_player_highlight'] && game.renderer.entityTex['@erbium_player_highlight_teammate'] && game.renderer.entityTex['@erbium_player_highlight_bot'], 'highlight textures were not stored');
           uiBrowserTest.installCustomSkinHooks();
           assert(window.Skins.texOf(game, local) === 'orig-tex', 'hooked excluded self changed');
           assert(window.Skins.texOf(game, remote) === '@erbium_player_highlight', 'hooked remote highlight missing');
+          assert(window.Skins.texOf(game, teammate) === '@erbium_player_highlight_teammate', 'hooked teammate highlight missing');
           assert(window.Skins.texOf(game, bot) === '@erbium_player_highlight_bot', 'hooked bot highlight missing');
           assert(window.Skins.texOf(game, zombie) === 'orig-tex', 'hooked mob texture changed');
           assert(window.XZ.fpArms(renderer) === null, 'highlight glow must allow colored first-person hand texture');
           uiBrowserTest.cfg.playerHighlightExcludeSelf = false;
           assert(uiBrowserTest.resolvePlayerHighlightTexture(game, local) === '@erbium_player_highlight', 'local highlight missing after clearing exclude self');
-          assert(created.length === 2, 'existing category texture should be reused');
+          assert(created.length === 3, 'existing category texture should be reused');
           uiBrowserTest.cfg.playerHighlightExcludeSelf = true; uiBrowserTest.cfg.playerHighlightGlow = true;
           uiBrowserTest.updatePlayerHighlight(1000);
           const glowCanvas = document.getElementById('pe-highlight-glow');
@@ -531,6 +537,7 @@ async function run() {
           uiBrowserTest.cfg.playerHighlight = false;
           assert(window.Skins.texOf(game, local) === 'orig-tex', 'disabled highlight did not restore self texture');
           assert(window.Skins.texOf(game, remote) === 'orig-tex', 'disabled highlight did not restore remote texture');
+          assert(window.Skins.texOf(game, teammate) === 'orig-tex', 'disabled highlight did not restore teammate texture');
           assert(window.Skins.texOf(game, bot) === 'orig-tex', 'disabled highlight did not restore bot texture');
           assert(window.XZ.fpArms(renderer) === 'potato_fp_arms', 'disabled highlight did not restore first-person texture');
         } finally {
@@ -539,6 +546,7 @@ async function run() {
           window.XZ = previousXZ;
           uiBrowserTest.cfg.playerHighlight = false;
           uiBrowserTest.cfg.playerHighlightPlayerColor = '#FFFFFF';
+          uiBrowserTest.cfg.playerHighlightTeammateColor = '#55FF55';
           uiBrowserTest.cfg.playerHighlightBotColor = '#FFFFFF';
           uiBrowserTest.cfg.playerHighlightExcludeSelf = false;
           uiBrowserTest.cfg.playerHighlightGlow = false;

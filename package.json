@@ -1,6 +1,6 @@
 {
   "name": "erbium-legit",
-  "version": "0.1",
+  "version": "0.1.1",
   "private": true,
   "description": "Erbium-Legit userscript sources for the Bilibili Potato Epic toy game",
   "type": "module",

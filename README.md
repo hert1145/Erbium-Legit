@@ -1,6 +1,6 @@
-# Erbium-Legit 0.1
+# Erbium-Legit 0.1.1
 
-Erbium-Legit 是面向 Bilibili Potato Epic 的拆分源码用户脚本工程，当前版本为 **0.1 测试版**。
+Erbium-Legit 是面向 Bilibili Potato Epic 的拆分源码用户脚本工程，当前版本为 **0.1.1 测试版**。
 
 本工程只保留纯界面框架与视觉功能，不包含作弊、反检测、反作弊绕过、透视或自动化战斗模块。
 
@@ -14,7 +14,7 @@ Erbium-Legit 是面向 Bilibili Potato Epic 的拆分源码用户脚本工程，
 - **View FOV / 镜头视野**：调整游戏镜头视野，设为 0 恢复游戏默认；不影响其他战斗逻辑。
 - **Custom Skin / 自定义皮肤**：读取本地 64×64 或 64×32 PNG 皮肤，支持 Classic / Slim 模型，仅本机玩家可见，不上传、不发送给其他玩家。
 - **Hand Outline / 刀光**：为第一人称手臂与手持物品绘制彩色发光描边，可自定义颜色；不包含假防砍，不改变攻击、距离或冷却。
-- **Player Highlight / 人物高亮**：将玩家与人机模型替换为可分别自定义的纯色，支持排除自己与发光；发光仅对视野内未被墙体遮挡的目标显示，隔墙不发光。
+- **Player Highlight / 人物高亮**：将玩家、队友与人机模型替换为可分别自定义的纯色，支持排除自己与发光；发光仅对视野内未被墙体遮挡的目标显示，隔墙不发光。
 - **TargetHUD / 目标信息**：命中目标时显示目标面板（名称、头像、血条和血量），约 1 秒后隐藏；准星下方常亮显示自身剩余血量。
 - **No Fire Shake / 开枪无抖动**：移除开枪时的镜头抖动动画，保留原有后坐力、散布、射速与弹药逻辑，不影响近战或爆炸等其他抖动。
 
@@ -48,9 +48,9 @@ npm run check
 
 ```text
 built   dist/Erbium-Legit.user.js
-version 0.1
-size    836575
-sha256  3E9E22324526EA7E1AF6A6C20D6FB3183599CB5325E5AABBF0E97F36455A1C33
+version 0.1.1
+size    838076
+sha256  76E370C9AD6D585334A067196B0481E71ABA9350308E11F3FDA692AFD852E480
 ```
 
 构建是纯拼接：`build.mjs` 按 `PARTS` 顺序读取 `src/` 片段，替换字体与版本占位符后写出，不做压缩或转译。请修改 `src/`、`assets/` 与构建配置，不要直接修改 `dist/` 产物。

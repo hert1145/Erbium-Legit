@@ -1,7 +1,7 @@
   const KEY = 'pe_assist_cfg_v1';
   const CONFIG_ALLOWED_KEYS = new Set([
     'watermark', 'arraylist', 'performance', 'viewFov', 'customSkin', 'customSkinSlim',
-    'bladeSlash', 'bladeSlashColor', 'playerHighlight', 'playerHighlightPlayerColor', 'playerHighlightBotColor',
+    'bladeSlash', 'bladeSlashColor', 'playerHighlight', 'playerHighlightPlayerColor', 'playerHighlightTeammateColor', 'playerHighlightBotColor',
     'playerHighlightExcludeSelf', 'playerHighlightGlow', 'noFireShake',
     'targetHud',
     'guiScale', 'panel', 'keys',
@@ -27,6 +27,7 @@
     bladeSlashColor: '#FFFFFF',
     playerHighlight: false,
     playerHighlightPlayerColor: '#FFFFFF',
+    playerHighlightTeammateColor: '#55FF55',
     playerHighlightBotColor: '#FFFFFF',
     playerHighlightExcludeSelf: false,
     playerHighlightGlow: false,
@@ -47,8 +48,8 @@
   if (typeof cfg.bladeSlashColor !== 'string' || !/^#[0-9a-f]{6}$/i.test(cfg.bladeSlashColor)) cfg.bladeSlashColor = '#FFFFFF';
   cfg.bladeSlashColor = cfg.bladeSlashColor.toUpperCase();
   if (typeof cfg.playerHighlight !== 'boolean') cfg.playerHighlight = false;
-  for (const key of ['playerHighlightPlayerColor', 'playerHighlightBotColor']) {
-    if (typeof cfg[key] !== 'string' || !/^#[0-9a-f]{6}$/i.test(cfg[key])) cfg[key] = '#FFFFFF';
+  for (const key of ['playerHighlightPlayerColor', 'playerHighlightTeammateColor', 'playerHighlightBotColor']) {
+    if (typeof cfg[key] !== 'string' || !/^#[0-9a-f]{6}$/i.test(cfg[key])) cfg[key] = key === 'playerHighlightTeammateColor' ? '#55FF55' : '#FFFFFF';
     cfg[key] = cfg[key].toUpperCase();
   }
   if (typeof cfg.playerHighlightExcludeSelf !== 'boolean') cfg.playerHighlightExcludeSelf = false;

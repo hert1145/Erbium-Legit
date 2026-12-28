@@ -61,7 +61,7 @@ check('defaults contain only the retained interface settings', () => {
     watermark: true, arraylist: true, performance: false, viewFov: 0,
     customSkin: false, customSkinSlim: 'Classic',
     bladeSlash: false, bladeSlashColor: '#FFFFFF',
-    playerHighlight: false, playerHighlightPlayerColor: '#FFFFFF', playerHighlightBotColor: '#FFFFFF',
+    playerHighlight: false, playerHighlightPlayerColor: '#FFFFFF', playerHighlightTeammateColor: '#55FF55', playerHighlightBotColor: '#FFFFFF',
     playerHighlightExcludeSelf: false, playerHighlightGlow: false,
     targetHud: false, noFireShake: false, guiScale: 1, panel: true,
     theme: 'BLEND', chinese: false, configAutoSave: true, notifications: true,
@@ -90,13 +90,13 @@ check('defaults contain only the retained interface settings', () => {
   assert.deepEqual(plain(api.GUI_ITEMS.map(item => item.key)), [
     'watermark', 'arraylist', 'performance', 'viewFov', 'customSkin', 'customSkinSlim',
     'customSkinFile', 'customSkinClear', 'bladeSlash', 'bladeSlashColor', 'playerHighlight',
-    'playerHighlightPlayerColor', 'playerHighlightBotColor',
+    'playerHighlightPlayerColor', 'playerHighlightTeammateColor', 'playerHighlightBotColor',
     'playerHighlightExcludeSelf', 'playerHighlightGlow', 'targetHud', 'noFireShake', 'guiScale', 'chinese', 'binds',
   ]);
   assert.deepEqual(plain(api.MODULE_GROUPS), {
     customSkin: ['customSkinSlim', 'customSkinFile', 'customSkinClear'],
     bladeSlash: ['bladeSlashColor'],
-    playerHighlight: ['playerHighlightPlayerColor', 'playerHighlightBotColor', 'playerHighlightExcludeSelf', 'playerHighlightGlow'],
+    playerHighlight: ['playerHighlightPlayerColor', 'playerHighlightTeammateColor', 'playerHighlightBotColor', 'playerHighlightExcludeSelf', 'playerHighlightGlow'],
   });
   assert.deepEqual(plain(api.moduleEntries().map(item => item.key)),
     ['watermark', 'arraylist', 'performance', 'customSkin', 'bladeSlash', 'playerHighlight', 'targetHud', 'noFireShake', 'chinese', 'panel']);
@@ -127,6 +127,7 @@ check('retained UI items have matching bilingual metadata without removed featur
   assert.equal(api.translate('Outline Color', true), '描边颜色');
   assert.equal(api.translate('Player Highlight', true), '人物高亮');
   assert.equal(api.translate('Player Color', true), '玩家颜色');
+  assert.equal(api.translate('Teammate Color', true), '队友颜色');
   assert.equal(api.translate('Bot Color', true), '人机颜色');
   assert.equal(api.translate('Exclude Self', true), '排除自己');
   assert.equal(api.translate('Glow', true), '发光');
@@ -158,8 +159,9 @@ check('range metadata and normalization cover View FOV and GUI Scale', () => {
   assert.throws(() => api.normalizeSettings({ bladeSlashColor: 'red' }), /Invalid bladeSlashColor/);
   assert.throws(() => api.normalizeSettings({ bladeSlash: 1 }), /Invalid bladeSlash/);
   assert.throws(() => api.normalizeSettings({ playerHighlight: 'yes' }), /Invalid playerHighlight/);
-  assert.deepEqual(plain(api.normalizeSettings({ playerHighlightPlayerColor: '#aabbcc', playerHighlightBotColor: '#123456' })), { playerHighlightPlayerColor: '#AABBCC', playerHighlightBotColor: '#123456' });
+  assert.deepEqual(plain(api.normalizeSettings({ playerHighlightPlayerColor: '#aabbcc', playerHighlightTeammateColor: '#334455', playerHighlightBotColor: '#123456' })), { playerHighlightPlayerColor: '#AABBCC', playerHighlightTeammateColor: '#334455', playerHighlightBotColor: '#123456' });
   assert.throws(() => api.normalizeSettings({ playerHighlightPlayerColor: 'red' }), /Invalid playerHighlightPlayerColor/);
+  assert.throws(() => api.normalizeSettings({ playerHighlightTeammateColor: 'red' }), /Invalid playerHighlightTeammateColor/);
   assert.throws(() => api.normalizeSettings({ playerHighlightBotColor: 'red' }), /Invalid playerHighlightBotColor/);
   assert.throws(() => api.normalizeSettings({ playerHighlightExcludeSelf: 'yes' }), /Invalid playerHighlightExcludeSelf/);
   assert.throws(() => api.normalizeSettings({ playerHighlightGlow: 1 }), /Invalid playerHighlightGlow/);
@@ -173,7 +175,7 @@ check('range metadata and normalization cover View FOV and GUI Scale', () => {
 check('startup repairs invalid fields and prunes removed Legit and cheat settings and bindings', () => {
   const { api, storage } = createHarness({
     viewFov: 'bad', customSkin: 'yes', customSkinSlim: 'Wide', bladeSlash: 'yes', bladeSlashColor: 'red',
-    playerHighlight: 'yes', playerHighlightPlayerColor: 'red', playerHighlightBotColor: 123,
+    playerHighlight: 'yes', playerHighlightPlayerColor: 'red', playerHighlightTeammateColor: 'blue', playerHighlightBotColor: 123,
     playerHighlightExcludeSelf: 'yes', playerHighlightGlow: 'yes', targetHud: 'yes', noFireShake: 'yes',
     guiScale: 99, chinese: 'yes', notifications: false,
     ...Object.fromEntries(removedKeys.map((key, index) => [key, index % 2 === 0])),
@@ -186,6 +188,7 @@ check('startup repairs invalid fields and prunes removed Legit and cheat setting
   assert.equal(api.cfg.bladeSlashColor, '#FFFFFF');
   assert.equal(api.cfg.playerHighlight, false);
   assert.equal(api.cfg.playerHighlightPlayerColor, '#FFFFFF');
+  assert.equal(api.cfg.playerHighlightTeammateColor, '#55FF55');
   assert.equal(api.cfg.playerHighlightBotColor, '#FFFFFF');
   assert.equal(api.cfg.playerHighlightExcludeSelf, false);
   assert.equal(api.cfg.playerHighlightGlow, false);
@@ -244,7 +247,7 @@ check('interface settings persist through save, startup, snapshots and profile i
   const changed = {
     watermark: false, arraylist: false, performance: true, viewFov: 95, customSkin: true, customSkinSlim: 'Slim',
     bladeSlash: true, bladeSlashColor: '#FFAA33', playerHighlight: true,
-    playerHighlightPlayerColor: '#11AAFF', playerHighlightBotColor: '#FF2255',
+    playerHighlightPlayerColor: '#11AAFF', playerHighlightTeammateColor: '#22CC88', playerHighlightBotColor: '#FF2255',
     playerHighlightExcludeSelf: true, playerHighlightGlow: true,
     targetHud: true, noFireShake: true, guiScale: 1.5,
     theme: 'AQUA', chinese: true, configAutoSave: false, notifications: false,

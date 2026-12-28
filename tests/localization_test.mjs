@@ -50,6 +50,7 @@ assert.equal(translate('Hand Outline', true), '刀光');
 assert.equal(translate('Outline Color', true), '描边颜色');
 assert.equal(translate('Player Highlight', true), '人物高亮');
 assert.equal(translate('Player Color', true), '玩家颜色');
+assert.equal(translate('Teammate Color', true), '队友颜色');
 assert.equal(translate('Bot Color', true), '人机颜色');
 assert.equal(translate('Exclude Self', true), '排除自己');
 assert.equal(translate('Glow', true), '发光');

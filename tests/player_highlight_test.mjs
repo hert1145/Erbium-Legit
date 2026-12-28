@@ -47,6 +47,7 @@ function createHarness() {
     cfg: {
       playerHighlight: false,
       playerHighlightPlayerColor: '#FFFFFF',
+      playerHighlightTeammateColor: '#55FF55',
       playerHighlightBotColor: '#FFFFFF',
       playerHighlightExcludeSelf: false,
       playerHighlightGlow: false,
@@ -56,15 +57,16 @@ function createHarness() {
   vm.runInContext(source + `
     globalThis.api = {
       playerHighlightActive, playerHighlightGlowActive, playerHighlightTarget, playerHighlightCategory,
-      playerHighlightIsBot, playerHighlightColor, playerHighlightEntityInSight,
+      playerHighlightIsBot, playerHighlightIsTeammate, playerHighlightColor, playerHighlightEntityInSight,
       playerHighlightTextureFor, resolvePlayerHighlightTexture, playerHighlightCanvasForSkin,
       installPlayerHighlightHooks, updatePlayerHighlight, drawPlayerHighlightGlows,
       playerHighlightProject, clearPlayerHighlightGlow,
       getGlowCanvas() { return playerHighlightGlowCanvas; },
       reset() {
-        playerHighlightCanvasState.player = null; playerHighlightCanvasState.bot = null;
+        playerHighlightCanvasState.player = null; playerHighlightCanvasState.bot = null; playerHighlightCanvasState.teammate = null;
         playerHighlightTextureState.player.owner = null; playerHighlightTextureState.player.color = '';
         playerHighlightTextureState.bot.owner = null; playerHighlightTextureState.bot.color = '';
+        playerHighlightTextureState.teammate.owner = null; playerHighlightTextureState.teammate.color = '';
         playerHighlightGlowCanvas = null; playerHighlightGlowCtx = null;
       },
     };
@@ -128,31 +130,41 @@ check('failed highlight uploads fall back to the normal skin and retry on the ne
   assert.ok(game.renderer.entityTex[key]);
 });
 
-check('players and bots receive separate customizable colors and textures', () => {
+check('players, teammates and bots receive separate customizable colors and textures', () => {
   const h = createHarness();
   h.context.cfg.playerHighlight = true;
   h.context.cfg.playerHighlightPlayerColor = '#12ab34';
+  h.context.cfg.playerHighlightTeammateColor = '#00aaff';
   h.context.cfg.playerHighlightBotColor = '#ff8800';
   const created = [];
   const local = { id: 'self' };
   const remote = { id: 'remote', type: 'player' };
+  const teammate = { id: 'mate', type: 'player', xzMate: true };
+  const teammateBot = { id: 'botmate', type: 'player', xzeBot: {}, xzMate: true };
   const bot = { id: 'bot', type: 'player', xzeBot: { name: 'AI' } };
   const zombie = { id: 'zombie', type: 'zombie' };
   const game = { player: local, renderer: renderer(created) };
   assert.equal(h.api.playerHighlightCategory(game, local), 'player');
   assert.equal(h.api.playerHighlightCategory(game, remote), 'player');
+  assert.equal(h.api.playerHighlightCategory(game, teammate), 'teammate');
+  assert.equal(h.api.playerHighlightCategory(game, teammateBot), 'teammate');
   assert.equal(h.api.playerHighlightCategory(game, bot), 'bot');
-  assert.equal(h.api.playerHighlightIsBot(bot), true);
+  assert.equal(h.api.playerHighlightIsTeammate(teammate), true);
+  assert.equal(h.api.playerHighlightIsBot(teammateBot), true);
   assert.equal(h.api.playerHighlightColor('player'), '#12AB34');
+  assert.equal(h.api.playerHighlightColor('teammate'), '#00AAFF');
   assert.equal(h.api.playerHighlightColor('bot'), '#FF8800');
   assert.equal(h.api.resolvePlayerHighlightTexture(game, local), '@erbium_player_highlight');
   assert.equal(h.api.resolvePlayerHighlightTexture(game, remote), '@erbium_player_highlight');
+  assert.equal(h.api.resolvePlayerHighlightTexture(game, teammate), '@erbium_player_highlight_teammate');
+  assert.equal(h.api.resolvePlayerHighlightTexture(game, teammateBot), '@erbium_player_highlight_teammate');
   assert.equal(h.api.resolvePlayerHighlightTexture(game, bot), '@erbium_player_highlight_bot');
   assert.equal(h.api.resolvePlayerHighlightTexture(game, zombie), null);
-  assert.equal(created.length, 2, 'one texture per category, shared across entities of that category');
+  assert.equal(created.length, 3, 'one texture per category, shared across entities of that category');
   assert.ok(game.renderer.entityTex['@erbium_player_highlight']);
+  assert.ok(game.renderer.entityTex['@erbium_player_highlight_teammate']);
   assert.ok(game.renderer.entityTex['@erbium_player_highlight_bot']);
-  assert.deepEqual(h.calls.fillColors, ['#12AB34', '#FF8800']);
+  assert.deepEqual(h.calls.fillColors, ['#12AB34', '#00AAFF', '#FF8800']);
 });
 
 check('changing a highlight color re-uploads only that category texture and deletes the old one', () => {
@@ -188,12 +200,15 @@ check('exclude self leaves only the local player unhighlighted', () => {
   const local = { id: 'self' };
   const remote = { id: 'remote', type: 'player' };
   const bot = { id: 'bot', type: 'player', xzeBot: {} };
+  const teammate = { id: 'mate', type: 'player', xzMate: true };
   const game = { player: local, renderer: renderer(created) };
   assert.equal(h.api.playerHighlightTarget(game, local), false);
   assert.equal(h.api.playerHighlightTarget(game, remote), true);
+  assert.equal(h.api.playerHighlightTarget(game, teammate), true);
   assert.equal(h.api.playerHighlightTarget(game, bot), true);
   assert.equal(h.api.resolvePlayerHighlightTexture(game, local), null);
   assert.equal(h.api.resolvePlayerHighlightTexture(game, remote), '@erbium_player_highlight');
+  assert.equal(h.api.resolvePlayerHighlightTexture(game, teammate), '@erbium_player_highlight_teammate');
   assert.equal(h.api.resolvePlayerHighlightTexture(game, bot), '@erbium_player_highlight_bot');
 });
 
@@ -215,31 +230,34 @@ check('glow overlay uses custom colors, skips excluded self, and hides behind wa
   const vp = [0.15, 0, 0, 0, 0, 0.15, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1];
   const local = { id: 'self', pos: [0, 0, 0], h: 1.8 };
   const remote = { id: 'remote', type: 'player', pos: [0, 0, 0], h: 1.8, alive: true };
+  const teammate = { id: 'mate', type: 'player', xzMate: true, pos: [0, 0, 0], h: 1.8 };
   const bot = { id: 'bot', type: 'player', xzeBot: {}, pos: [0, 0, 0], h: 1.8 };
   const zombie = { id: 'zombie', type: 'zombie', pos: [0, 0, 0], h: 1.8 };
-  const game = { state: 'play', player: local, perspective: 1, renderer: { vp }, entities: [remote, bot, zombie], ui: {} };
+  const game = { state: 'play', player: local, perspective: 1, renderer: { vp }, entities: [remote, teammate, bot, zombie], ui: {} };
   h.context.window.game = game;
   h.context.cfg.playerHighlight = true;
   h.context.cfg.playerHighlightGlow = true;
   h.context.cfg.playerHighlightExcludeSelf = true;
   h.context.cfg.playerHighlightPlayerColor = '#FF0000';
+  h.context.cfg.playerHighlightTeammateColor = '#0000FF';
   h.context.cfg.playerHighlightBotColor = '#00FF00';
   h.api.updatePlayerHighlight(1000);
   let canvas = h.api.getGlowCanvas();
   assert(canvas && canvas.id === 'pe-highlight-glow');
   assert.equal(canvas.style.display, 'block');
-  assert.equal(h.calls.draws, 2, 'remote player and bot should each receive a glow, not the zombie or excluded self');
+  assert.equal(h.calls.draws, 3, 'remote player, teammate and bot should each receive a glow, not the zombie or excluded self');
   assert.strictEqual(h.calls.gradients[0].some(([, color]) => color.startsWith('rgba(255,0,0,')), true);
-  assert.strictEqual(h.calls.gradients[1].some(([, color]) => color.startsWith('rgba(0,255,0,')), true);
+  assert.strictEqual(h.calls.gradients[1].some(([, color]) => color.startsWith('rgba(0,0,255,')), true);
+  assert.strictEqual(h.calls.gradients[2].some(([, color]) => color.startsWith('rgba(0,255,0,')), true);
   game.raycast = (eye, dir, dist) => ({ t: dist - 1, point: [0, 0, 0] });
   h.api.updatePlayerHighlight(1016);
   assert.equal(canvas.style.display, 'none', 'blocked targets must not glow through walls');
-  assert.equal(h.calls.draws, 2);
+  assert.equal(h.calls.draws, 3);
   assert(h.calls.clears > 0);
   game.raycast = () => null;
   h.api.updatePlayerHighlight(1032);
   assert.equal(canvas.style.display, 'block', 'visible targets glow again');
-  assert.equal(h.calls.draws, 4);
+  assert.equal(h.calls.draws, 6);
   h.context.cfg.playerHighlightGlow = false;
   h.api.updatePlayerHighlight(1048);
   assert.equal(canvas.style.display, 'none');
@@ -263,7 +281,7 @@ check('line-of-sight test keeps a visible head when the chest is covered', () =>
   assert.equal(h.api.playerHighlightEntityInSight(game, target), false);
 });
 
-check('drawModel glow hook marks both player and bot textures bright only when enabled', () => {
+check('drawModel glow hook marks player, teammate and bot textures bright only when enabled', () => {
   const h = createHarness();
   const rendererInstance = new h.context.window.Renderer();
   h.api.installPlayerHighlightHooks();
@@ -275,15 +293,21 @@ check('drawModel glow hook marks both player and bot textures bright only when e
   wrapped.apply(rendererInstance, args);
   assert.equal(h.calls.modelCalls[0].options.bright, true);
   assert.equal(h.calls.modelCalls[0].options.attach, args[6].attach);
-  args[1] = '@erbium_player_highlight_bot';
+  args[1] = '@erbium_player_highlight_teammate';
   wrapped.apply(rendererInstance, args);
   assert.equal(h.calls.modelCalls[1].options.bright, true);
+  args[1] = '@erbium_player_highlight_bot';
+  wrapped.apply(rendererInstance, args);
+  assert.equal(h.calls.modelCalls[2].options.bright, true);
   h.context.cfg.playerHighlightGlow = false;
   wrapped.apply(rendererInstance, args);
-  assert.equal(h.calls.modelCalls[2].options.bright, undefined);
+  assert.equal(h.calls.modelCalls[3].options.bright, undefined);
+  args[1] = '@erbium_player_highlight_teammate';
+  wrapped.apply(rendererInstance, args);
+  assert.equal(h.calls.modelCalls[4].options.bright, undefined);
   args[1] = '@erbium_player_highlight';
   wrapped.apply(rendererInstance, args);
-  assert.equal(h.calls.modelCalls[3].options.bright, undefined);
+  assert.equal(h.calls.modelCalls[5].options.bright, undefined);
   h.api.installPlayerHighlightHooks();
   assert.equal(h.context.window.Renderer.prototype.drawModel, wrapped, 'hook must not wrap twice');
 });
