@@ -16,6 +16,7 @@ const FORMAL_TESTS = [
   ['target-hud', 'tests/target_hud_test.mjs'],
   ['no-fire-shake', 'tests/no_fire_shake_test.mjs'],
   ['aim-assist', 'tests/aim_assist_test.mjs'],
+  ['render-distance', 'tests/render_distance_test.mjs'],
   ['fov', 'tests/fov_test.mjs'],
   ['localization', 'tests/localization_test.mjs'],
 ];

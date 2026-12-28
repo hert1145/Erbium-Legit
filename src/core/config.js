@@ -1,6 +1,6 @@
   const KEY = 'pe_assist_cfg_v1';
   const CONFIG_ALLOWED_KEYS = new Set([
-    'watermark', 'arraylist', 'performance', 'viewFov', 'customSkin', 'customSkinSlim',
+    'watermark', 'arraylist', 'performance', 'viewFov', 'renderDistance', 'customSkin', 'customSkinSlim',
     'bladeSlash', 'bladeSlashColor', 'playerHighlight', 'playerHighlightPlayerColor', 'playerHighlightTeammateColor', 'playerHighlightBotColor',
     'playerHighlightExcludeSelf', 'playerHighlightGlow', 'noFireShake',
     'aimAssist',
@@ -22,6 +22,7 @@
     arraylist: true,
     performance: false,
     viewFov: 0,
+    renderDistance: 0,
     customSkin: false,
     customSkinSlim: 'Classic',
     bladeSlash: false,
@@ -44,6 +45,8 @@
   }
   if (typeof cfg.viewFov !== 'number' || !Number.isFinite(cfg.viewFov)) cfg.viewFov = 0;
   cfg.viewFov = Math.max(0, Math.min(140, Math.round(cfg.viewFov)));
+  if (typeof cfg.renderDistance !== 'number' || !Number.isFinite(cfg.renderDistance)) cfg.renderDistance = 0;
+  cfg.renderDistance = Math.max(0, Math.min(16, Math.round(cfg.renderDistance)));
   if (typeof cfg.customSkin !== 'boolean') cfg.customSkin = false;
   if (cfg.customSkinSlim !== 'Classic' && cfg.customSkinSlim !== 'Slim') cfg.customSkinSlim = 'Classic';
   if (typeof cfg.bladeSlash !== 'boolean') cfg.bladeSlash = false;

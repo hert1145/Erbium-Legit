@@ -22,6 +22,7 @@ const PARTS = [
   'src/ui/panel.js',
   'src/ui/hud.js',
   'src/render/fov.js',
+  'src/render/renderdistance.js',
   'src/render/customskin.js',
   'src/render/bladeslash.js',
   'src/render/playerhighlight.js',

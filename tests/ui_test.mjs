@@ -58,7 +58,7 @@ function check(name, run) {
 check('defaults contain only the retained interface settings', () => {
   const { api } = createHarness();
   const defaults = {
-    watermark: true, arraylist: true, performance: false, viewFov: 0,
+    watermark: true, arraylist: true, performance: false, viewFov: 0, renderDistance: 0,
     customSkin: false, customSkinSlim: 'Classic',
     bladeSlash: false, bladeSlashColor: '#FFFFFF',
     playerHighlight: false, playerHighlightPlayerColor: '#FFFFFF', playerHighlightTeammateColor: '#55FF55', playerHighlightBotColor: '#FFFFFF',
@@ -88,7 +88,7 @@ check('defaults contain only the retained interface settings', () => {
   assert.deepEqual(plain(api.CONFIG_ENUMS.customSkinSlim), ['Classic', 'Slim']);
   assert.deepEqual([...api.GUI_CATS], ['Render', 'Legit', 'Misc']);
   assert.deepEqual(plain(api.GUI_ITEMS.map(item => item.key)), [
-    'watermark', 'arraylist', 'performance', 'viewFov', 'customSkin', 'customSkinSlim',
+    'watermark', 'arraylist', 'performance', 'viewFov', 'renderDistance', 'customSkin', 'customSkinSlim',
     'customSkinFile', 'customSkinClear', 'bladeSlash', 'bladeSlashColor', 'playerHighlight',
     'playerHighlightPlayerColor', 'playerHighlightTeammateColor', 'playerHighlightBotColor',
     'playerHighlightExcludeSelf', 'playerHighlightGlow', 'targetHud', 'noFireShake', 'aimAssist', 'guiScale', 'chinese', 'binds',
@@ -134,7 +134,8 @@ check('retained UI items have matching bilingual metadata without removed featur
   assert.equal(api.translate('Glow', true), '发光');
   assert.equal(api.translate('TargetHUD', true), '目标信息');
   assert.equal(api.translate('No Fire Shake', true), '开枪无抖动');
-  assert.equal(api.translate('Aim Assist', true), '辅助瞄准');
+  assert.equal(api.translate('辅助瞄准', true), '辅助瞄准');
+  assert.equal(api.translate('Render Distance', true), '渲染距离');
   assert.equal(api.translate('Target', true), '目标');
   assert.equal(api.translate('Preview', true), '预览');
   assert.equal(api.translate('Target information', true), '当前目标信息');
@@ -151,7 +152,11 @@ check('range metadata and normalization cover View FOV and GUI Scale', () => {
   assert.equal(api.normalizeSettings({ viewFov: 95 }).viewFov, 95);
   assert.equal(api.normalizeSettings({ viewFov: -1 }).viewFov, 0);
   assert.equal(api.normalizeSettings({ viewFov: 999 }).viewFov, 140);
+  assert.equal(api.normalizeSettings({ renderDistance: 12 }).renderDistance, 12);
+  assert.equal(api.normalizeSettings({ renderDistance: -1 }).renderDistance, 0);
+  assert.equal(api.normalizeSettings({ renderDistance: 99 }).renderDistance, 16);
   assert.throws(() => api.normalizeSettings({ viewFov: '95' }), /Invalid viewFov/);
+  assert.throws(() => api.normalizeSettings({ renderDistance: '12' }), /Invalid renderDistance/);
   assert.equal(api.normalizeSettings({ guiScale: 10 }).guiScale, 2);
   assert.equal(api.normalizeSettings({ guiScale: 0.1 }).guiScale, 0.8);
   assert.deepEqual(plain(api.normalizeSettings({ customSkin: true, customSkinSlim: 'Slim' })), { customSkin: true, customSkinSlim: 'Slim' });
@@ -178,7 +183,7 @@ check('range metadata and normalization cover View FOV and GUI Scale', () => {
 
 check('startup repairs invalid fields and prunes removed Legit and cheat settings and bindings', () => {
   const { api, storage } = createHarness({
-    viewFov: 'bad', customSkin: 'yes', customSkinSlim: 'Wide', bladeSlash: 'yes', bladeSlashColor: 'red',
+    viewFov: 'bad', renderDistance: 'bad', customSkin: 'yes', customSkinSlim: 'Wide', bladeSlash: 'yes', bladeSlashColor: 'red',
     playerHighlight: 'yes', playerHighlightPlayerColor: 'red', playerHighlightTeammateColor: 'blue', playerHighlightBotColor: 123,
     playerHighlightExcludeSelf: 'yes', playerHighlightGlow: 'yes', targetHud: 'yes', noFireShake: 'yes', aimAssist: 'yes',
     guiScale: 99, chinese: 'yes', notifications: false,
@@ -186,6 +191,7 @@ check('startup repairs invalid fields and prunes removed Legit and cheat setting
     keys: { arraylist: 'KeyA', customSkin: 'KeyK', bladeSlash: 'KeyS', playerHighlight: 'KeyH', targetHud: 'KeyT', legitAim: 'KeyL', aim: 'KeyX', thirdPerson: 'KeyU', panel: 'Numpad9' },
   });
   assert.equal(api.cfg.viewFov, 0);
+  assert.equal(api.cfg.renderDistance, 0);
   assert.equal(api.cfg.customSkin, false);
   assert.equal(api.cfg.customSkinSlim, 'Classic');
   assert.equal(api.cfg.bladeSlash, false);
@@ -213,6 +219,9 @@ check('startup repairs invalid fields and prunes removed Legit and cheat setting
   assert.equal(createHarness({ viewFov: 95 }).api.cfg.viewFov, 95);
   assert.equal(createHarness({ viewFov: 999 }).api.cfg.viewFov, 140);
   assert.equal(createHarness({ viewFov: 12.6 }).api.cfg.viewFov, 13);
+  assert.equal(createHarness({ renderDistance: 12 }).api.cfg.renderDistance, 12);
+  assert.equal(createHarness({ renderDistance: 99 }).api.cfg.renderDistance, 16);
+  assert.equal(createHarness({ renderDistance: '12' }).api.cfg.renderDistance, 0);
   assert.equal(createHarness({}, '{broken json').api.cfg.viewFov, 0);
   assert.throws(() => createHarness().api.normalizeSettings({ nospread: true, noRecoil: true, aim: true, legitAim: true }), /No recognized settings/);
   assert.throws(() => createHarness().api.applySettings({ espPlayers: true }), /No recognized settings/);
@@ -250,7 +259,7 @@ check('UI module bindings save, reject conflicts and clear, and removed bindings
 check('interface settings persist through save, startup, snapshots and profile import/export', () => {
   const { api, storage } = createHarness();
   const changed = {
-    watermark: false, arraylist: false, performance: true, viewFov: 95, customSkin: true, customSkinSlim: 'Slim',
+    watermark: false, arraylist: false, performance: true, viewFov: 95, renderDistance: 10, customSkin: true, customSkinSlim: 'Slim',
     bladeSlash: true, bladeSlashColor: '#FFAA33', playerHighlight: true,
     playerHighlightPlayerColor: '#11AAFF', playerHighlightTeammateColor: '#22CC88', playerHighlightBotColor: '#FF2255',
     playerHighlightExcludeSelf: true, playerHighlightGlow: true,

@@ -85,7 +85,7 @@ class CdpClient {
 function expose() {
   window.uiBrowserTest = {
     cfg, GUI_ITEMS, GUI_CATS, MODULE_GROUPS, MODULE_NAMES, MODULE_DESCRIPTIONS,
-    buildPanel, setPanelVisible, applyLanguage, translate, applyViewFov,
+    buildPanel, setPanelVisible, applyLanguage, translate, applyViewFov, applyRenderDistance,
     applyCustomSkinData, clearCustomSkin, resolveCustomSkinTexture, resolveCustomSkinModel,
     resolveCustomSkinArm, installCustomSkinHooks, updateBladeSlash,
     resolvePlayerHighlightTexture, updatePlayerHighlight, updateNoFireShake,
@@ -207,9 +207,10 @@ async function run() {
     const names = {
       watermark: ['Watermark', '客户端水印'], arraylist: ['Module List', '功能列表'],
       performance: ['Performance', '性能显示'], viewFov: ['View FOV', '镜头视野'],
+      renderDistance: ['Render Distance', '渲染距离'],
       customSkin: ['Custom Skin', '自定义皮肤'], bladeSlash: ['Hand Outline', '刀光'],
       playerHighlight: ['Player Highlight', '人物高亮'], targetHud: ['TargetHUD', '目标信息'],
-      noFireShake: ['No Fire Shake', '开枪无抖动'], aimAssist: ['Aim Assist', '辅助瞄准'],
+      noFireShake: ['No Fire Shake', '开枪无抖动'], aimAssist: ['辅助瞄准', '辅助瞄准'],
       guiScale: ['GUI Scale', '菜单缩放'], chinese: ['Chinese', '中文界面'], binds: ['Key Bindings', '按键绑定'],
     };
     const result = await pageCdp.evaluate(`(async () => {
@@ -247,8 +248,8 @@ async function run() {
 
       click(category('Render'));
       await waitFor(() => category('Render').dataset.active === '1' && card('guiScale').hidden && !card('watermark').hidden && !card('viewFov').hidden, 'Render category');
-      await check('Render exposes only Watermark, ArrayList, Performance, View FOV, Custom Skin, Hand Outline, Player Highlight, TargetHUD and No Fire Shake', async () => {
-        assert(JSON.stringify(visibleCards()) === JSON.stringify(['watermark', 'arraylist', 'performance', 'viewFov', 'customSkin', 'bladeSlash', 'playerHighlight', 'targetHud', 'noFireShake']), 'Render modules mismatch');
+      await check('Render exposes only Watermark, ArrayList, Performance, View FOV, Render Distance, Custom Skin, Hand Outline, Player Highlight, TargetHUD and No Fire Shake', async () => {
+        assert(JSON.stringify(visibleCards()) === JSON.stringify(['watermark', 'arraylist', 'performance', 'viewFov', 'renderDistance', 'customSkin', 'bladeSlash', 'playerHighlight', 'targetHud', 'noFireShake']), 'Render modules mismatch');
         const toggle = card('watermark').querySelector('.pe-mod-head');
         assert(card('watermark').dataset.on === '1' && toggle.getAttribute('aria-pressed') === 'true', 'watermark should start enabled');
         click(toggle);
@@ -274,6 +275,28 @@ async function run() {
         assert(window.game.settings.fov === 90, 'View FOV 0 did not restore the original camera');
         window.game = oldGame;
         uiBrowserTest.cfg.viewFov = 95;
+      });
+
+      await check('Render Distance controls override and restore both game and renderer distance', async () => {
+        const distanceCard = card('renderDistance');
+        click(distanceCard.querySelector('.pe-mod-head'));
+        await waitFor(() => distanceCard.dataset.expanded === '1', 'Render Distance settings');
+        const distanceInput = distanceCard.querySelector('[data-key="renderDistance"] input[type="number"]');
+        const oldGame = window.game;
+        const game = { settings: { renderDist: 8 }, renderer: { renderDist: 8 } };
+        window.game = game;
+        try {
+          distanceInput.value = '12'; distanceInput.dispatchEvent(new Event('change', { bubbles: true }));
+          assert(uiBrowserTest.cfg.renderDistance === 12, 'Render Distance did not update');
+          assert(JSON.parse(localStorage.getItem('pe_assist_cfg_v1')).renderDistance === 12, 'Render Distance was not persisted');
+          assert(game.settings.renderDist === 12 && game.renderer.renderDist === 12, 'Render Distance did not apply');
+          distanceInput.value = '0'; distanceInput.dispatchEvent(new Event('change', { bubbles: true }));
+          assert(uiBrowserTest.cfg.renderDistance === 0, 'Render Distance did not clear');
+          assert(game.settings.renderDist === 8 && game.renderer.renderDist === 8, 'Render Distance 0 did not restore the original');
+        } finally {
+          window.game = oldGame;
+          uiBrowserTest.cfg.renderDistance = 0;
+        }
       });
 
       await check('Custom Skin settings expose local PNG picker and model selection', async () => {
@@ -688,7 +711,7 @@ async function run() {
 
       click(category('Legit'));
       await waitFor(() => category('Legit').dataset.active === '1' && card('watermark').hidden && !card('aimAssist').hidden, 'Legit category');
-      await check('Legit exposes Aim Assist and gently damps mouse input near enemies without snapping aim', async () => {
+      await check('Legit exposes 辅助瞄准 and gently damps mouse input near enemies without snapping view', async () => {
         assert(JSON.stringify(visibleCards()) === JSON.stringify(['aimAssist']), 'Legit modules mismatch');
         const aimCard = card('aimAssist');
         const head = aimCard.querySelector('.pe-mod-head');
@@ -741,7 +764,7 @@ async function run() {
         click(category('Search'));
         await waitFor(() => category('Search').dataset.active === '1', 'Search category');
         const search = document.querySelector('.pe-search input');
-        for (const [term, key] of [['Watermark', 'watermark'], ['镜头视野', 'viewFov'], ['自定义皮肤', 'customSkin'], ['刀光', 'bladeSlash'], ['人物高亮', 'playerHighlight'], ['目标信息', 'targetHud'], ['TargetHUD', 'targetHud'], ['菜单缩放', 'guiScale'], ['功能列表', 'arraylist'], ['中文界面', 'chinese'], ['开枪无抖动', 'noFireShake'], ['Aim Assist', 'aimAssist'], ['辅助瞄准', 'aimAssist']]) {
+        for (const [term, key] of [['Watermark', 'watermark'], ['镜头视野', 'viewFov'], ['渲染距离', 'renderDistance'], ['Render Distance', 'renderDistance'], ['自定义皮肤', 'customSkin'], ['刀光', 'bladeSlash'], ['人物高亮', 'playerHighlight'], ['目标信息', 'targetHud'], ['TargetHUD', 'targetHud'], ['菜单缩放', 'guiScale'], ['功能列表', 'arraylist'], ['中文界面', 'chinese'], ['开枪无抖动', 'noFireShake'], ['辅助瞄准', 'aimAssist']]) {
           search.value = term; search.dispatchEvent(new Event('input', { bubbles: true }));
           assert(JSON.stringify(visibleCards()) === JSON.stringify([key]), term + ' search mismatch');
         }
