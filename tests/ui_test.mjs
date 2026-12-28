@@ -1,0 +1,276 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+// Run the canonical configuration, catalog, localization and profile code without a game or DOM.
+const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
+const gui = read('src/data/gui-items.js');
+const source = ['src/core/config.js', 'src/core/runtime.js', 'src/data/gui-items.js',
+  'src/ui/i18n.js', 'src/ui/binds.js', 'src/ui/settings.js'].map(read).join('\n');
+const plain = value => JSON.parse(JSON.stringify(value));
+const removedKeys = [
+  'legitAim', 'legitAimMode', 'legitAimFov', 'legitAimRange', 'legitAimSpeed', 'legitAimReaction', 'legitAimNoise',
+  'legitRecoil', 'legitRecoilStrength', 'legitRecoilSpeed', 'legitRecoilDelay',
+  'legitBallistics', 'legitBallisticsFov', 'legitBallisticsStrength', 'legitMoveFix',
+  'aim', 'silent', 'trigger', 'nospread', 'noRecoil', 'noWatermark', 'esp', 'espPlayers', 'espBots',
+  'name', 'hp', 'dist', 'showFov', 'aimFov', 'tracer', 'tracerFade', 'thirdPerson', 'rollSpeed',
+  'bhop', 'fly', 'flyMode', 'disabler', 'acBypass', 'unlock', 'gateSync', 'killsay', 'uidspoof',
+];
+const callbacks = new Set([...gui.matchAll(/(?:onChange|onClick): (\w+)/g)].map(match => match[1]));
+const toggleSides = gui.match(/const TOGGLE_SIDE = \{([\s\S]*?)\n  \};/);
+assert(toggleSides, 'The catalog must declare toggle callbacks');
+for (const match of toggleSides[1].matchAll(/:\s*(\w+)/g)) callbacks.add(match[1]);
+
+function createHarness(saved = {}, rawConfig) {
+  const values = new Map([['pe_assist_cfg_v1', rawConfig ?? JSON.stringify(saved)]]);
+  const storage = {
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, String(value)),
+    removeItem: key => values.delete(key),
+  };
+  let uuid = 0;
+  const noop = () => {};
+  const context = vm.createContext({
+    ...Object.fromEntries([...callbacks].map(name => [name, noop])),
+    console, performance, localStorage: storage,
+    clamp: (value, min, max) => Math.max(min, Math.min(max, value)),
+    window: { addEventListener: noop }, document: { addEventListener: noop, getElementById: () => null },
+    root: { querySelectorAll: () => [] }, crypto: { randomUUID: () => 'ui-profile-' + (++uuid) },
+    setTimeout: () => 1, clearTimeout: noop,
+    syncChecks: noop, rebuildBinds: noop, updatePanelLayout: noop, applyRiseTheme: noop,
+    updateArrayList: noop, updateWatermark: noop, clearRiseNotifications: noop, toast: noop, riseArraySignature: '',
+  });
+  vm.runInContext(source + `\nglobalThis.api = {
+    KEY, cfg, FACTORY_CONFIG, UI_DEFAULTS, CONFIG_ALLOWED_KEYS, CONFIG_BIND_KEYS, CONFIG_ENUMS,
+    GUI_ITEMS, GUI_CATS, MODULE_GROUPS, MODULE_NAMES, MODULE_DESCRIPTIONS,
+    moduleEntries, normalizeSettings, snapshotSettings, setModuleBinding,
+    applySettings, importProfile, exportProfile, translate, bilingualSearch, save, readCfg,
+  };`, context);
+  return { api: context.api, storage };
+}
+
+let checks = 0;
+function check(name, run) {
+  run(); checks++;
+  console.log('PASS ' + name);
+}
+
+check('defaults contain only the retained interface settings', () => {
+  const { api } = createHarness();
+  const defaults = {
+    watermark: true, arraylist: true, performance: false, viewFov: 0,
+    customSkin: false, customSkinSlim: 'Classic',
+    bladeSlash: false, bladeSlashColor: '#FFFFFF',
+    playerHighlight: false, playerHighlightPlayerColor: '#FFFFFF', playerHighlightBotColor: '#FFFFFF',
+    playerHighlightExcludeSelf: false, playerHighlightGlow: false,
+    targetHud: false, noFireShake: false, guiScale: 1, panel: true,
+    theme: 'BLEND', chinese: false, configAutoSave: true, notifications: true,
+    notificationDuration: 3000, notificationPosition: 'Rise',
+    arrayBackground: true, arraySidebar: true, arrayGlow: true, arrayShadow: true,
+    arrayTags: true, arrayFontSize: 13.5, arrayFilter: 'All', arrayColorMode: 'Fade',
+    hudWatermarkX: -1, hudWatermarkY: -1, hudArrayX: -1, hudArrayY: -1,
+    hudTargetX: -1, hudTargetY: -1, hudNotificationsX: -1, hudNotificationsY: -1, hudSnapping: true,
+  };
+  for (const [key, expected] of Object.entries(defaults)) {
+    assert.equal(api.cfg[key], expected, 'startup ' + key);
+    assert.equal(api.FACTORY_CONFIG[key] ?? api.UI_DEFAULTS[key], expected, 'factory ' + key);
+  }
+  assert.deepEqual(plain(api.cfg.keys), { panel: 'ShiftRight' });
+  for (const key of removedKeys) {
+    assert.equal(api.cfg[key], undefined, 'removed setting ' + key);
+    assert.equal(Object.prototype.hasOwnProperty.call(api.cfg, key), false, 'cfg has no ' + key);
+    assert.equal(api.CONFIG_ALLOWED_KEYS.has(key), false, 'whitelist excludes ' + key);
+    assert.equal(api.CONFIG_BIND_KEYS.has(key), false, 'bind whitelist excludes ' + key);
+  }
+  assert.deepEqual([...api.CONFIG_BIND_KEYS].sort(), ['arraylist', 'bladeSlash', 'chinese', 'customSkin', 'noFireShake', 'panel', 'performance', 'playerHighlight', 'targetHud', 'watermark']);
+  assert.equal(api.CONFIG_ENUMS.legitAimMode, undefined);
+  assert.equal(api.CONFIG_ENUMS.flyMode, undefined);
+  assert.deepEqual(plain(api.CONFIG_ENUMS.customSkinSlim), ['Classic', 'Slim']);
+  assert.deepEqual([...api.GUI_CATS], ['Render', 'Misc']);
+  assert.deepEqual(plain(api.GUI_ITEMS.map(item => item.key)), [
+    'watermark', 'arraylist', 'performance', 'viewFov', 'customSkin', 'customSkinSlim',
+    'customSkinFile', 'customSkinClear', 'bladeSlash', 'bladeSlashColor', 'playerHighlight',
+    'playerHighlightPlayerColor', 'playerHighlightBotColor',
+    'playerHighlightExcludeSelf', 'playerHighlightGlow', 'targetHud', 'noFireShake', 'guiScale', 'chinese', 'binds',
+  ]);
+  assert.deepEqual(plain(api.MODULE_GROUPS), {
+    customSkin: ['customSkinSlim', 'customSkinFile', 'customSkinClear'],
+    bladeSlash: ['bladeSlashColor'],
+    playerHighlight: ['playerHighlightPlayerColor', 'playerHighlightBotColor', 'playerHighlightExcludeSelf', 'playerHighlightGlow'],
+  });
+  assert.deepEqual(plain(api.moduleEntries().map(item => item.key)),
+    ['watermark', 'arraylist', 'performance', 'customSkin', 'bladeSlash', 'playerHighlight', 'targetHud', 'noFireShake', 'chinese', 'panel']);
+  assert.equal(api.GUI_ITEMS.some(item => item.cat === 'Legit'), false);
+});
+
+check('retained UI items have matching bilingual metadata without removed features', () => {
+  const { api } = createHarness();
+  assert.equal(api.translate('Render', true), '渲染');
+  assert.equal(api.translate('Misc', true), '杂项');
+  for (const item of api.GUI_ITEMS) {
+    const name = api.MODULE_NAMES[item.key], description = api.MODULE_DESCRIPTIONS[item.key];
+    assert(Array.isArray(name) && name.length === 2, item.key);
+    assert(Array.isArray(description) && description.length === 2, item.key);
+    assert(/[\u4e00-\u9fff]/.test(name[1]) && /[\u4e00-\u9fff]/.test(description[1]), item.key);
+    assert(description[0].length > 20, item.key);
+    assert.equal(api.translate(item.label, false), name[0], item.key + ' English');
+    assert.equal(api.translate(item.label, true), name[1], item.key + ' Chinese');
+    assert.equal(api.translate(item.hint, true), description[1], item.key + ' description');
+    assert(api.bilingualSearch(item.label).includes(name[1]), item.key + ' search');
+  }
+  for (const removed of ['Legit', 'Noise Aim', 'Legit Recoil', 'Legit Ballistics', 'Move Fix', 'Bhop', 'Name Tags', 'Disabler', 'Normal', 'Silent']) {
+    assert.equal(api.translate(removed, true), removed, 'removed label must not keep a translation: ' + removed);
+  }
+  assert.equal(api.translate('View FOV', true), '镜头视野');
+  assert.equal(api.translate('Custom Skin', true), '自定义皮肤');
+  assert.equal(api.translate('Hand Outline', true), '刀光');
+  assert.equal(api.translate('Outline Color', true), '描边颜色');
+  assert.equal(api.translate('Player Highlight', true), '人物高亮');
+  assert.equal(api.translate('Player Color', true), '玩家颜色');
+  assert.equal(api.translate('Bot Color', true), '人机颜色');
+  assert.equal(api.translate('Exclude Self', true), '排除自己');
+  assert.equal(api.translate('Glow', true), '发光');
+  assert.equal(api.translate('TargetHUD', true), '目标信息');
+  assert.equal(api.translate('No Fire Shake', true), '开枪无抖动');
+  assert.equal(api.translate('Target', true), '目标');
+  assert.equal(api.translate('Preview', true), '预览');
+  assert.equal(api.translate('Target information', true), '当前目标信息');
+  assert.equal(api.translate('Watermark', true), '客户端水印');
+  assert.equal(api.translate('Risk', true), '危险');
+});
+
+check('range metadata and normalization cover View FOV and GUI Scale', () => {
+  const { api } = createHarness();
+  const viewFov = api.GUI_ITEMS.find(item => item.key === 'viewFov');
+  const guiScale = api.GUI_ITEMS.find(item => item.key === 'guiScale');
+  assert.deepEqual([viewFov.cat, viewFov.kind, viewFov.min, viewFov.max, viewFov.step], ['Render', 'range', 0, 140, 1]);
+  assert.deepEqual([guiScale.cat, guiScale.kind, guiScale.min, guiScale.max, guiScale.step], ['Misc', 'range', 0.8, 2, 0.1]);
+  assert.equal(api.normalizeSettings({ viewFov: 95 }).viewFov, 95);
+  assert.equal(api.normalizeSettings({ viewFov: -1 }).viewFov, 0);
+  assert.equal(api.normalizeSettings({ viewFov: 999 }).viewFov, 140);
+  assert.throws(() => api.normalizeSettings({ viewFov: '95' }), /Invalid viewFov/);
+  assert.equal(api.normalizeSettings({ guiScale: 10 }).guiScale, 2);
+  assert.equal(api.normalizeSettings({ guiScale: 0.1 }).guiScale, 0.8);
+  assert.deepEqual(plain(api.normalizeSettings({ customSkin: true, customSkinSlim: 'Slim' })), { customSkin: true, customSkinSlim: 'Slim' });
+  assert.throws(() => api.normalizeSettings({ customSkinSlim: 'Wide' }), /Invalid customSkinSlim/);
+  assert.throws(() => api.normalizeSettings({ customSkin: 'yes' }), /Invalid customSkin/);
+  assert.deepEqual(plain(api.normalizeSettings({ bladeSlash: true, bladeSlashColor: '#aabbcc' })), { bladeSlash: true, bladeSlashColor: '#AABBCC' });
+  assert.throws(() => api.normalizeSettings({ bladeSlashColor: 'red' }), /Invalid bladeSlashColor/);
+  assert.throws(() => api.normalizeSettings({ bladeSlash: 1 }), /Invalid bladeSlash/);
+  assert.throws(() => api.normalizeSettings({ playerHighlight: 'yes' }), /Invalid playerHighlight/);
+  assert.deepEqual(plain(api.normalizeSettings({ playerHighlightPlayerColor: '#aabbcc', playerHighlightBotColor: '#123456' })), { playerHighlightPlayerColor: '#AABBCC', playerHighlightBotColor: '#123456' });
+  assert.throws(() => api.normalizeSettings({ playerHighlightPlayerColor: 'red' }), /Invalid playerHighlightPlayerColor/);
+  assert.throws(() => api.normalizeSettings({ playerHighlightBotColor: 'red' }), /Invalid playerHighlightBotColor/);
+  assert.throws(() => api.normalizeSettings({ playerHighlightExcludeSelf: 'yes' }), /Invalid playerHighlightExcludeSelf/);
+  assert.throws(() => api.normalizeSettings({ playerHighlightGlow: 1 }), /Invalid playerHighlightGlow/);
+  assert.deepEqual(plain(api.normalizeSettings({ playerHighlightExcludeSelf: true, playerHighlightGlow: true })), { playerHighlightExcludeSelf: true, playerHighlightGlow: true });
+  assert.deepEqual(plain(api.normalizeSettings({ targetHud: true })), { targetHud: true });
+  assert.throws(() => api.normalizeSettings({ targetHud: 'yes' }), /Invalid targetHud/);
+  assert.deepEqual(plain(api.normalizeSettings({ noFireShake: true })), { noFireShake: true });
+  assert.throws(() => api.normalizeSettings({ noFireShake: 'yes' }), /Invalid noFireShake/);
+});
+
+check('startup repairs invalid fields and prunes removed Legit and cheat settings and bindings', () => {
+  const { api, storage } = createHarness({
+    viewFov: 'bad', customSkin: 'yes', customSkinSlim: 'Wide', bladeSlash: 'yes', bladeSlashColor: 'red',
+    playerHighlight: 'yes', playerHighlightPlayerColor: 'red', playerHighlightBotColor: 123,
+    playerHighlightExcludeSelf: 'yes', playerHighlightGlow: 'yes', targetHud: 'yes', noFireShake: 'yes',
+    guiScale: 99, chinese: 'yes', notifications: false,
+    ...Object.fromEntries(removedKeys.map((key, index) => [key, index % 2 === 0])),
+    keys: { arraylist: 'KeyA', customSkin: 'KeyK', bladeSlash: 'KeyS', playerHighlight: 'KeyH', targetHud: 'KeyT', legitAim: 'KeyL', aim: 'KeyX', thirdPerson: 'KeyU', panel: 'Numpad9' },
+  });
+  assert.equal(api.cfg.viewFov, 0);
+  assert.equal(api.cfg.customSkin, false);
+  assert.equal(api.cfg.customSkinSlim, 'Classic');
+  assert.equal(api.cfg.bladeSlash, false);
+  assert.equal(api.cfg.bladeSlashColor, '#FFFFFF');
+  assert.equal(api.cfg.playerHighlight, false);
+  assert.equal(api.cfg.playerHighlightPlayerColor, '#FFFFFF');
+  assert.equal(api.cfg.playerHighlightBotColor, '#FFFFFF');
+  assert.equal(api.cfg.playerHighlightExcludeSelf, false);
+  assert.equal(api.cfg.playerHighlightGlow, false);
+  assert.equal(api.cfg.targetHud, false);
+  assert.equal(api.cfg.noFireShake, false);
+  assert.equal(api.cfg.guiScale, 99);
+  assert.equal(api.cfg.chinese, false);
+  assert.equal(api.cfg.notifications, false);
+  for (const key of removedKeys) {
+    assert.equal(api.cfg[key], undefined, 'cfg pruned ' + key);
+    assert.equal(Object.prototype.hasOwnProperty.call(api.cfg, key), false, 'cfg has no ' + key);
+  }
+  assert.deepEqual(plain(api.cfg.keys), { arraylist: 'KeyA', customSkin: 'KeyK', bladeSlash: 'KeyS', playerHighlight: 'KeyH', targetHud: 'KeyT', panel: 'Numpad9' });
+  const repaired = JSON.parse(storage.getItem(api.KEY));
+  for (const key of removedKeys) assert.equal(Object.prototype.hasOwnProperty.call(repaired, key), false, 'stored pruned ' + key);
+  assert.deepEqual(repaired.keys, { arraylist: 'KeyA', customSkin: 'KeyK', bladeSlash: 'KeyS', playerHighlight: 'KeyH', targetHud: 'KeyT', panel: 'Numpad9' });
+  assert.equal(createHarness({ viewFov: 95 }).api.cfg.viewFov, 95);
+  assert.equal(createHarness({ viewFov: 999 }).api.cfg.viewFov, 140);
+  assert.equal(createHarness({ viewFov: 12.6 }).api.cfg.viewFov, 13);
+  assert.equal(createHarness({}, '{broken json').api.cfg.viewFov, 0);
+  assert.throws(() => createHarness().api.normalizeSettings({ nospread: true, noRecoil: true, aim: true, legitAim: true }), /No recognized settings/);
+  assert.throws(() => createHarness().api.applySettings({ espPlayers: true }), /No recognized settings/);
+  assert.deepEqual(plain(createHarness().api.normalizeSettings({ watermark: false, legitAim: true })), { watermark: false });
+});
+
+check('removed Legit enum and profile fields cannot be imported', () => {
+  const { api } = createHarness();
+  assert.throws(() => api.normalizeSettings({ legitAimMode: 'Silent' }), /No recognized settings/);
+  assert.deepEqual(plain(api.normalizeSettings({ watermark: false, legitAimMode: 'Silent' })), { watermark: false });
+  const imported = api.importProfile(JSON.stringify({ schema: 'erbium.config', version: 1, name: 'Old', settings: { viewFov: 80, legitAim: true, esp: true, nospread: true } }));
+  assert.deepEqual(plain(imported.settings), { viewFov: 80 });
+  assert.equal(JSON.stringify(api.exportProfile()).includes('legit'), false);
+});
+
+check('UI module bindings save, reject conflicts and clear, and removed bindings are rejected', () => {
+  const { api, storage } = createHarness();
+  assert.throws(() => api.setModuleBinding('legitAim', 'KeyL'), /Unknown module/);
+  const bindings = { watermark: 'KeyW', arraylist: 'KeyA', performance: 'KeyP', customSkin: 'KeyK', bladeSlash: 'KeyS', playerHighlight: 'KeyH', targetHud: 'KeyT', noFireShake: 'KeyN', chinese: 'KeyC', panel: 'Numpad9' };
+  for (const [key, value] of Object.entries(bindings)) api.setModuleBinding(key, value);
+  assert.throws(() => api.setModuleBinding('chinese', 'KeyW'), /Already bound/);
+  assert.throws(() => api.setModuleBinding('watermark', 'F8'), /F8 is reserved/);
+  api.setModuleBinding('performance', '');
+  assert.equal(api.cfg.keys.performance, '');
+  api.setModuleBinding('performance', 'KeyP');
+  const saved = JSON.parse(storage.getItem(api.KEY));
+  const reloaded = createHarness(saved).api;
+  for (const [key, value] of Object.entries(bindings)) {
+    assert.equal(saved.keys[key], value, key);
+    assert.equal(reloaded.cfg.keys[key], value, 'reload ' + key);
+    assert.equal(api.snapshotSettings().keys[key], value, 'snapshot ' + key);
+  }
+});
+
+check('interface settings persist through save, startup, snapshots and profile import/export', () => {
+  const { api, storage } = createHarness();
+  const changed = {
+    watermark: false, arraylist: false, performance: true, viewFov: 95, customSkin: true, customSkinSlim: 'Slim',
+    bladeSlash: true, bladeSlashColor: '#FFAA33', playerHighlight: true,
+    playerHighlightPlayerColor: '#11AAFF', playerHighlightBotColor: '#FF2255',
+    playerHighlightExcludeSelf: true, playerHighlightGlow: true,
+    targetHud: true, noFireShake: true, guiScale: 1.5,
+    theme: 'AQUA', chinese: true, configAutoSave: false, notifications: false,
+    notificationDuration: 1500, notificationPosition: 'Bottom right',
+    arrayBackground: false, arraySidebar: false, arrayGlow: false, arrayShadow: false,
+    arrayTags: false, arrayFontSize: 16.5, arrayFilter: 'Only bound', arrayColorMode: 'Rainbow',
+    hudWatermarkX: 0.2, hudWatermarkY: 0.8, hudArrayX: 0.4, hudArrayY: 0.6,
+    hudTargetX: 0.3, hudTargetY: 0.7, hudNotificationsX: 0.1, hudNotificationsY: 0.9, hudSnapping: false,
+  };
+  for (const [index, key] of ['watermark', 'arraylist', 'performance', 'customSkin', 'bladeSlash', 'playerHighlight', 'targetHud', 'noFireShake', 'chinese'].entries()) api.setModuleBinding(key, 'Key' + 'WAPKSHTCN'[index]);
+  api.applySettings(changed);
+  assert.equal(api.save(), true);
+  const saved = JSON.parse(storage.getItem(api.KEY));
+  const reloaded = createHarness(saved).api;
+  const snapshot = api.snapshotSettings();
+  const exported = JSON.parse(api.exportProfile());
+  const imported = createHarness().api.importProfile(JSON.stringify(exported));
+  assert.equal(exported.schema, 'erbium.config');
+  assert.equal(exported.version, 1);
+  assert.equal(JSON.stringify(exported).includes('legit'), false);
+  for (const [key, value] of Object.entries(changed)) {
+    for (const [label, settings] of [['saved', saved], ['reload', reloaded.cfg], ['snapshot', snapshot], ['export', exported.settings], ['import', imported.settings]]) {
+      assert.equal(settings[key], value, label + ' ' + key);
+    }
+  }
+  assert.deepEqual(plain(imported.settings.keys), plain(snapshot.keys));
+});
+
+console.log('All ' + checks + ' UI/configuration source checks passed (offline VM; no game or build required).');

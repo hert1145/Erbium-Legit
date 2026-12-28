@@ -1,0 +1,111 @@
+# Erbium-Legit 0.1
+
+Erbium-Legit 是面向 Bilibili Potato Epic 的拆分源码用户脚本工程，当前版本为 **0.1 测试版**。
+
+本工程只保留纯界面框架与视觉功能，不包含作弊、反检测、反作弊绕过、透视或自动化战斗模块。
+
+## 功能
+
+### Render / 渲染
+
+- **Watermark / 客户端水印**：显示 Erbium-Legit 主题水印，可选本地帧率与帧耗时。
+- **ArrayList / 功能列表**：在屏幕边缘显示已启用功能。
+- **Performance / 性能显示**：在水印旁显示本地 FPS 与帧时间。
+- **View FOV / 镜头视野**：调整游戏镜头视野，设为 0 恢复游戏默认；不影响其他战斗逻辑。
+- **Custom Skin / 自定义皮肤**：读取本地 64×64 或 64×32 PNG 皮肤，支持 Classic / Slim 模型，仅本机玩家可见，不上传、不发送给其他玩家。
+- **Hand Outline / 刀光**：为第一人称手臂与手持物品绘制彩色发光描边，可自定义颜色；不包含假防砍，不改变攻击、距离或冷却。
+- **Player Highlight / 人物高亮**：将玩家与人机模型替换为可分别自定义的纯色，支持排除自己与发光；发光仅对视野内未被墙体遮挡的目标显示，隔墙不发光。
+- **TargetHUD / 目标信息**：命中目标时显示目标面板（名称、头像、血条和血量），约 1 秒后隐藏；准星下方常亮显示自身剩余血量。
+- **No Fire Shake / 开枪无抖动**：移除开枪时的镜头抖动动画，保留原有后坐力、散布、射速与弹药逻辑，不影响近战或爆炸等其他抖动。
+
+### Misc / 杂项
+
+- **GUI Scale / 菜单缩放**：调整 ClickGUI 面板缩放。
+- **Chinese / 中文界面**：中英文名称、说明与界面文案同步切换。
+- **Binds / 按键绑定**：为模块设置、录制或清除快捷键。
+
+### 界面框架
+
+- ClickGUI 面板、搜索、主题切换、配置自动保存、配置档案导入导出、按键绑定、通知提示、HUD 编辑器与布局保存。
+- 配置保存在浏览器本地 `pe_assist_cfg_v1`；旧版遗留字段会在启动时清理。
+
+## 安装
+
+1. 安装 Tampermonkey 或 Violentmonkey。
+2. 从 Releases 下载并安装 `Erbium-Legit.user.js`，或自行构建 `dist/Erbium-Legit.user.js` 后添加为用户脚本。
+3. 打开 Bilibili Potato Epic 页面并刷新。
+
+## 构建
+
+需要 Node.js：
+
+```powershell
+npm run build
+npm run check
+```
+
+构建输出示例：
+
+```text
+built   dist/Erbium-Legit.user.js
+version 0.1
+size    836575
+sha256  3E9E22324526EA7E1AF6A6C20D6FB3183599CB5325E5AABBF0E97F36455A1C33
+```
+
+构建是纯拼接：`build.mjs` 按 `PARTS` 顺序读取 `src/` 片段，替换字体与版本占位符后写出，不做压缩或转译。请修改 `src/`、`assets/` 与构建配置，不要直接修改 `dist/` 产物。
+
+## 测试
+
+```powershell
+npm run test             # 界面、配置、皮肤、刀光、人物高亮、目标信息、开枪无抖动、FOV、本地化
+npm run test:ui          # 配置、目录、绑定、导入导出与旧字段清理
+npm run test:skin        # 自定义皮肤
+npm run test:slash       # 刀光
+npm run test:highlight   # 人物高亮
+npm run test:targethud   # 目标信息
+npm run test:noshake     # 开枪无抖动
+npm run test:fov         # 镜头视野
+npm run test:i18n        # 中英文案与词典
+npm run test:ui:browser  # 离线浏览器界面测试
+npm run test:snapshot    # 网站快照工具测试
+node tools/verify.mjs --browser
+```
+
+- 源码测试使用 Node 离线 VM，不需要启动游戏。
+- 浏览器测试使用本机 Chrome 或 Edge，可通过 `CHROME_PATH` 指定浏览器，请求全部由离线夹具响应。
+- 测试均为离线源码与界面验证，不代表真实多人对局实测。
+
+## 目录
+
+```text
+assets/                 字体 base64 资源
+docs/                   网站快照说明与第三方许可
+snapshots/              网站快照基线
+src/
+  userscript.header.txt 油猴元数据
+  main.js               入口与站点检查
+  core/                 配置、运行时与字体
+  data/                 模块目录、中英文案、主题与默认配置
+  ui/                   ClickGUI、HUD、对话框、配置与国际化
+  render/               View FOV、自定义皮肤、刀光、人物高亮、TargetHUD、开枪无抖动
+  boot/                 主循环、按键与启动初始化
+tests/                  Node 与浏览器回归测试
+tools/                  构建校验与网站快照工具
+build.mjs               构建脚本
+```
+
+## 占位符
+
+| 占位符 | 来源 |
+|---|---|
+| `{{version}}` | `package.json` 的 `version` |
+| `__GUI_CSS__` | `src/ui/gui.css` |
+| `__NAVEN_OPEN_SANS__` | `assets/naven-open-sans.b64` |
+| `__NAVEN_REGULAR__` | `assets/naven-regular.b64` |
+| `__NAVEN_COMFORTAA__` | `assets/naven-comfortaa.b64` |
+| `__FONT_RISE_ICONS__` | `assets/rise-icons.b64` |
+
+## 网站快照
+
+运行 `npm run snapshot` 可抓取最新公开网站静态资源并与上一份成功快照比较；新克隆默认使用 `snapshots/baseline.zip`。完整说明见 [docs/website-snapshots.md](docs/website-snapshots.md)。

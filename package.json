@@ -1,0 +1,23 @@
+{
+  "name": "erbium-legit",
+  "version": "0.1",
+  "private": true,
+  "description": "Erbium-Legit userscript sources for the Bilibili Potato Epic toy game",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "node --check dist/Erbium-Legit.user.js",
+    "test": "npm run check && npm run test:ui && npm run test:skin && npm run test:slash && npm run test:highlight && npm run test:targethud && npm run test:noshake && npm run test:fov && npm run test:i18n",
+    "test:highlight": "node tests/player_highlight_test.mjs",
+    "test:targethud": "node tests/target_hud_test.mjs",
+    "test:noshake": "node tests/no_fire_shake_test.mjs",
+    "test:slash": "node tests/blade_slash_test.mjs",
+    "test:fov": "node tests/fov_test.mjs",
+    "test:i18n": "node tests/localization_test.mjs",
+    "test:skin": "node tests/custom_skin_test.mjs",
+    "test:ui": "node tests/ui_test.mjs",
+    "test:ui:browser": "node tests/ui_browser_test.cjs",
+    "snapshot": "python tools/site_snapshot.py",
+    "test:snapshot": "python -m unittest discover -s tests -p site_snapshot_test.py -v"
+  }
+}

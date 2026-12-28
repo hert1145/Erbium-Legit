@@ -1,0 +1,783 @@
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+
+const root = path.resolve(__dirname, '..');
+const source = fs.readFileSync(path.join(root, 'dist/Erbium-Legit.user.js'), 'utf8');
+const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+const out = process.env.UI_BROWSER_OUTPUT || path.join(root, 'dist/test-results/ui');
+const fixture = '<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><style>body{margin:0;background:#263139}</style>';
+const checks = [];
+const errors = [];
+const requests = [];
+fs.mkdirSync(out, { recursive: true });
+
+class CdpClient {
+  constructor(url) {
+    this.ws = new WebSocket(url);
+    this.nextId = 0;
+    this.pending = new Map();
+    this.listeners = new Map();
+    this.opened = new Promise((resolve, reject) => {
+      this.ws.addEventListener('open', resolve, { once: true });
+      this.ws.addEventListener('error', reject, { once: true });
+    });
+    this.ws.addEventListener('message', event => {
+      let message;
+      try { message = JSON.parse(String(event.data)); } catch (error) { return; }
+      if (message.id) {
+        const task = this.pending.get(message.id);
+        if (!task) return;
+        this.pending.delete(message.id);
+        if (message.error) task.reject(new Error(message.error.message));
+        else task.resolve(message.result || {});
+      } else if (message.method) {
+        for (const listener of this.listeners.get(message.method) || []) listener(message.params || {});
+      }
+    });
+    this.ws.addEventListener('close', () => {
+      for (const task of this.pending.values()) task.reject(new Error('Chrome DevTools connection closed'));
+      this.pending.clear();
+    });
+  }
+
+  async connect() { await this.opened; }
+
+  send(method, params = {}) {
+    const id = ++this.nextId;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      try { this.ws.send(JSON.stringify({ id, method, params })); }
+      catch (error) { this.pending.delete(id); reject(error); }
+    });
+  }
+
+  on(method, listener) {
+    if (!this.listeners.has(method)) this.listeners.set(method, new Set());
+    this.listeners.get(method).add(listener);
+    return () => this.listeners.get(method)?.delete(listener);
+  }
+
+  waitFor(method, timeout = 15000) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { off(); reject(new Error('Timed out waiting for ' + method)); }, timeout);
+      const off = this.on(method, params => { clearTimeout(timer); off(); resolve(params); });
+    });
+  }
+
+  async evaluate(expression) {
+    const reply = await this.send('Runtime.evaluate', {
+      expression, awaitPromise: true, returnByValue: true, userGesture: true,
+    });
+    if (reply.exceptionDetails) {
+      const detail = reply.exceptionDetails.exception?.description || reply.exceptionDetails.text;
+      throw new Error('Browser evaluation failed: ' + detail);
+    }
+    return reply.result?.value;
+  }
+
+  close() { try { this.ws.close(); } catch (error) { /* already closed */ } }
+}
+
+function expose() {
+  window.uiBrowserTest = {
+    cfg, GUI_ITEMS, GUI_CATS, MODULE_GROUPS, MODULE_NAMES, MODULE_DESCRIPTIONS,
+    buildPanel, setPanelVisible, applyLanguage, translate, applyViewFov,
+    applyCustomSkinData, clearCustomSkin, resolveCustomSkinTexture, resolveCustomSkinModel,
+    resolveCustomSkinArm, installCustomSkinHooks, updateBladeSlash,
+    resolvePlayerHighlightTexture, updatePlayerHighlight, updateNoFireShake,
+    updateTargetHud, clearTargetHud, targetHudFormatHealth,
+  };
+}
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+async function waitUntil(test, timeout = 10000, label = 'condition') {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    const value = await test();
+    if (value) return value;
+    await sleep(40);
+  }
+  throw new Error('Timed out waiting for ' + label);
+}
+
+function findChrome() {
+  const candidates = [
+    process.env.CHROME_PATH,
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+    '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser',
+  ].filter(Boolean);
+  return candidates.find(candidate => fs.existsSync(candidate));
+}
+
+async function run() {
+  assert.match(pkg.version, /^\d+(?:\.\d+)*$/, 'package version must be numeric');
+  assert.equal(source.match(/^\/\/ @version\s+(\S+)$/m)?.[1], pkg.version, 'bundle version must match package.json');
+  const marker = "console.log('[Erbium-Legit] loaded');";
+  assert.equal(source.split(marker).length, 2, 'bundle must contain the unique test injection point');
+  assert.equal(typeof WebSocket, 'function', 'Node.js with built-in WebSocket is required');
+  const chromePath = findChrome();
+  assert(chromePath, 'Chrome or Edge was not found; set CHROME_PATH to its executable');
+
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'erbium-legit-ui-chrome-'));
+  const activePortFile = path.join(profile, 'DevToolsActivePort');
+  let chrome;
+  let browserCdp;
+  let pageCdp;
+  let targetId;
+  try {
+    chrome = spawn(chromePath, [
+      '--headless=new', '--no-first-run', '--no-default-browser-check', '--no-sandbox',
+      '--disable-gpu', '--disable-background-networking', '--disable-component-update',
+      '--remote-allow-origins=*', '--remote-debugging-port=0', '--user-data-dir=' + profile,
+      'about:blank',
+    ], { stdio: 'ignore', windowsHide: true });
+    let spawnError;
+    chrome.once('error', error => { spawnError = error; });
+    await waitUntil(() => {
+      if (spawnError) throw spawnError;
+      if (!fs.existsSync(activePortFile)) return false;
+      const lines = fs.readFileSync(activePortFile, 'utf8').trim().split(/\r?\n/);
+      return lines.length >= 2 ? lines : false;
+    }, 20000, 'Chrome DevTools startup');
+    const [portText, browserPath] = fs.readFileSync(activePortFile, 'utf8').trim().split(/\r?\n/);
+    const port = Number(portText);
+    assert(Number.isInteger(port) && port > 0, 'Chrome returned an invalid DevTools port');
+    const browserUrl = 'ws://127.0.0.1:' + port + browserPath;
+
+    browserCdp = new CdpClient(browserUrl);
+    await browserCdp.connect();
+    ({ targetId } = await browserCdp.send('Target.createTarget', { url: 'about:blank' }));
+    const targets = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
+    const target = targets.find(item => item.id === targetId);
+    assert(target?.webSocketDebuggerUrl, 'Could not attach to the offline browser tab');
+    pageCdp = new CdpClient(target.webSocketDebuggerUrl);
+    await pageCdp.connect();
+    await pageCdp.send('Page.enable');
+    await pageCdp.send('Runtime.enable');
+    await pageCdp.send('Fetch.enable', { patterns: [{ urlPattern: '*', requestStage: 'Request' }] });
+    pageCdp.on('Runtime.exceptionThrown', event => {
+      errors.push(event.exceptionDetails.exception?.description || event.exceptionDetails.text || 'browser exception');
+    });
+    pageCdp.on('Fetch.requestPaused', event => {
+      requests.push(event.request.url);
+      pageCdp.send('Fetch.fulfillRequest', {
+        requestId: event.requestId,
+        responseCode: 200,
+        responseHeaders: [{ name: 'Content-Type', value: 'text/html; charset=utf-8' }],
+        body: Buffer.from(fixture).toString('base64'),
+      }).catch(error => errors.push(error.message));
+    });
+
+    const loaded = pageCdp.waitFor('Page.loadEventFired');
+    await pageCdp.send('Page.navigate', { url: 'https://www.bilibilitoy.com/toy/potatoepic/offline-ui' });
+    await loaded;
+    await pageCdp.evaluate(`(() => {
+      localStorage.clear();
+      localStorage.setItem('pe_assist_cfg_v1', JSON.stringify({
+        panel: false, chinese: false, watermark: true, arraylist: true, performance: false, viewFov: 0, guiScale: 1,
+        legitAim: true, legitRecoil: true, legitBallistics: true, legitMoveFix: true,
+        esp: true, aim: true, nospread: true, bhop: true,
+        keys: { legitAim: 'KeyL', esp: 'F9', bhop: 'KeyX' },
+      }));
+      window.setInterval = () => 1;
+      return true;
+    })()`);
+
+    const injection = source.replace(marker, '(' + expose.toString() + ')();');
+    await pageCdp.evaluate(`(() => {
+      let injectionError = '';
+      window.addEventListener('error', event => { injectionError = event.message + ' @ ' + event.lineno + ':' + event.colno; });
+      const script = document.createElement('script');
+      script.textContent = ${JSON.stringify(injection)};
+      (document.head || document.documentElement).appendChild(script);
+      script.remove();
+      if (!window.uiBrowserTest) throw new Error('Injection failed: ' + (injectionError || 'no global exposed'));
+      uiBrowserTest.buildPanel();
+      uiBrowserTest.setPanelVisible(true);
+      return true;
+    })()`);
+    await waitUntil(() => pageCdp.evaluate(`getComputedStyle(document.querySelector('.pe-shell')).opacity === '1'`), 5000, 'panel to appear');
+
+    const names = {
+      watermark: ['Watermark', '客户端水印'], arraylist: ['Module List', '功能列表'],
+      performance: ['Performance', '性能显示'], viewFov: ['View FOV', '镜头视野'],
+      customSkin: ['Custom Skin', '自定义皮肤'], bladeSlash: ['Hand Outline', '刀光'],
+      playerHighlight: ['Player Highlight', '人物高亮'], targetHud: ['TargetHUD', '目标信息'],
+      noFireShake: ['No Fire Shake', '开枪无抖动'],
+      guiScale: ['GUI Scale', '菜单缩放'], chinese: ['Chinese', '中文界面'], binds: ['Key Bindings', '按键绑定'],
+    };
+    const result = await pageCdp.evaluate(`(async () => {
+      const checks = [];
+      const check = async (name, fn) => { await fn(); checks.push(name); };
+      const assert = (condition, message) => { if (!condition) throw new Error(message || 'assertion failed'); };
+      const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+      const waitFor = async (fn, label) => {
+        const end = Date.now() + 5000;
+        while (Date.now() < end) { if (fn()) return; await wait(25); }
+        throw new Error('Timed out waiting for ' + label);
+      };
+      const names = ${JSON.stringify(names)};
+      const card = key => document.querySelector('[data-module="' + key + '"]');
+      const category = name => document.querySelector('.pe-cat[data-cat="' + name + '"]');
+      const click = node => { assert(node, 'missing clickable element'); node.click(); };
+      const visibleCards = () => [...document.querySelectorAll('.pe-mod:not([hidden])')].map(node => node.dataset.module);
+      const removedCards = ['legitAim', 'legitAimMode', 'legitAimFov', 'legitAimRange', 'legitAimSpeed', 'legitAimReaction', 'legitAimNoise', 'legitRecoil', 'legitRecoilStrength', 'legitRecoilSpeed', 'legitRecoilDelay', 'legitBallistics', 'legitBallisticsFov', 'legitBallisticsStrength', 'legitMoveFix', 'aim', 'silent', 'trigger', 'esp', 'name', 'hp', 'dist', 'showFov', 'tracer', 'thirdPerson', 'rollSpeed', 'bhop', 'fly', 'disabler', 'acBypass'];
+
+      await check('Erbium-Legit 0.1 UI build renders numeric version and only Render/Misc categories', async () => {
+        assert(document.querySelector('.pe-brand').childNodes[0].textContent === 'Erbium-Legit', 'brand mismatch');
+        assert(document.querySelector('.pe-brand small').textContent === ${JSON.stringify(pkg.version)}, 'version display mismatch');
+        assert(JSON.stringify(uiBrowserTest.GUI_CATS) === JSON.stringify(['Render', 'Misc']), 'category catalog mismatch');
+        assert(category('Render') && category('Misc') && !category('Legit'), 'sidebar categories mismatch');
+        assert(uiBrowserTest.cfg.legitAim === undefined && uiBrowserTest.cfg.esp === undefined, 'removed settings remained');
+        assert(JSON.stringify(uiBrowserTest.cfg.keys) === JSON.stringify({ panel: 'ShiftRight' }), 'removed bindings remained');
+        const stored = JSON.parse(localStorage.getItem('pe_assist_cfg_v1'));
+        assert(stored.legitAim === undefined && stored.esp === undefined, 'removed settings were not pruned from storage');
+        for (const key of ${JSON.stringify(Object.keys(names))}) {
+          if (key === 'binds') continue;
+          assert(card(key)?.querySelector('.pe-mod-name').textContent === names[key][0], key + ' label mismatch');
+        }
+        for (const key of removedCards) assert(!card(key), key + ' card must not be rendered');
+      });
+
+      click(category('Render'));
+      await waitFor(() => category('Render').dataset.active === '1' && card('guiScale').hidden && !card('watermark').hidden && !card('viewFov').hidden, 'Render category');
+      await check('Render exposes only Watermark, ArrayList, Performance, View FOV, Custom Skin, Hand Outline, Player Highlight, TargetHUD and No Fire Shake', async () => {
+        assert(JSON.stringify(visibleCards()) === JSON.stringify(['watermark', 'arraylist', 'performance', 'viewFov', 'customSkin', 'bladeSlash', 'playerHighlight', 'targetHud', 'noFireShake']), 'Render modules mismatch');
+        const toggle = card('watermark').querySelector('.pe-mod-head');
+        assert(card('watermark').dataset.on === '1' && toggle.getAttribute('aria-pressed') === 'true', 'watermark should start enabled');
+        click(toggle);
+        assert(card('watermark').dataset.on === '0' && uiBrowserTest.cfg.watermark === false, 'watermark did not toggle off');
+        assert(JSON.parse(localStorage.getItem('pe_assist_cfg_v1')).watermark === false, 'watermark off was not persisted');
+        click(toggle);
+        assert(uiBrowserTest.cfg.watermark === true, 'watermark did not toggle back on');
+      });
+
+      await check('View FOV controls update, persist and restore the original camera FOV', async () => {
+        const fovCard = card('viewFov');
+        click(fovCard.querySelector('.pe-mod-head'));
+        await waitFor(() => fovCard.dataset.expanded === '1', 'View FOV settings');
+        const fovInput = fovCard.querySelector('[data-key="viewFov"] input[type="number"]');
+        fovInput.value = '95'; fovInput.dispatchEvent(new Event('change', { bubbles: true }));
+        assert(uiBrowserTest.cfg.viewFov === 95, 'View FOV did not update');
+        assert(JSON.parse(localStorage.getItem('pe_assist_cfg_v1')).viewFov === 95, 'View FOV was not persisted');
+        const oldGame = window.game;
+        window.game = { settings: { fov: 90 } };
+        uiBrowserTest.cfg.viewFov = 95; uiBrowserTest.applyViewFov();
+        assert(window.game.settings.fov === 95, 'View FOV did not apply to the camera');
+        uiBrowserTest.cfg.viewFov = 0; uiBrowserTest.applyViewFov();
+        assert(window.game.settings.fov === 90, 'View FOV 0 did not restore the original camera');
+        window.game = oldGame;
+        uiBrowserTest.cfg.viewFov = 95;
+      });
+
+      await check('Custom Skin settings expose local PNG picker and model selection', async () => {
+        const skinCard = card('customSkin');
+        skinCard.querySelector('.pe-mod-head').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }));
+        await waitFor(() => skinCard.dataset.expanded === '1', 'Custom Skin settings');
+        const model = skinCard.querySelector('[data-key="customSkinSlim"] select');
+        assert(JSON.stringify([...model.options].map(option => option.value)) === JSON.stringify(['Classic', 'Slim']), 'skin model options mismatch');
+        assert(skinCard.querySelector('[data-key="customSkinFile"]').classList.contains('pe-action-row'), 'choose skin action missing');
+        assert(skinCard.querySelector('[data-key="customSkinClear"]').classList.contains('pe-action-row'), 'clear skin action missing');
+        model.value = 'Slim'; model.dispatchEvent(new Event('change', { bubbles: true }));
+        assert(uiBrowserTest.cfg.customSkinSlim === 'Slim', 'skin model did not update');
+        assert(JSON.parse(localStorage.getItem('pe_assist_cfg_v1')).customSkinSlim === 'Slim', 'skin model was not persisted');
+        model.value = 'Classic'; model.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+
+      await check('Custom Skin loads a local Minecraft PNG only for the local player', async () => {
+        const skin = document.createElement('canvas'); skin.width = 64; skin.height = 64;
+        const ctx = skin.getContext('2d');
+        ctx.fillStyle = '#c0392b'; ctx.fillRect(0, 0, 64, 64);
+        ctx.fillStyle = '#f1c40f'; ctx.fillRect(8, 8, 8, 8);
+        const dataUrl = skin.toDataURL('image/png');
+        const canvas = await uiBrowserTest.applyCustomSkinData(dataUrl);
+        assert(canvas.width === 64 && canvas.height === 64, 'skin normalize size mismatch');
+        assert(String(localStorage.getItem('erbium_custom_skin_v1')).startsWith('data:image/png;base64,'), 'skin was not stored locally');
+        const created = [];
+        const renderer = {
+          entityTex: {}, gl: { deleteTexture() {} },
+          tex2D(image, flag) { created.push([image.width, image.height, flag]); return { id: created.length }; },
+          models: { steve: { parts: [
+            { name: 'head', pivot: [0, 0, 0], boxes: [] },
+            { name: 'rarm', pivot: [0, 0, 0], boxes: [] },
+            { name: 'larm', pivot: [0, 0, 0], boxes: [] },
+          ] } },
+          makeModelPart(boxes) { return { boxes }; },
+        };
+        const game = { player: { id: 'self' }, other: { id: 'other' }, renderer };
+        uiBrowserTest.cfg.customSkin = true; uiBrowserTest.cfg.customSkinSlim = 'Classic';
+        assert(uiBrowserTest.resolveCustomSkinTexture(game, game.other) === null, 'other player must not use the custom skin');
+        assert(uiBrowserTest.resolveCustomSkinTexture(game, game.player) === '@erbium_custom_skin', 'local skin texture key mismatch');
+        assert(JSON.stringify(created) === JSON.stringify([[64, 64, false]]), 'skin texture upload mismatch');
+        assert(uiBrowserTest.resolveCustomSkinTexture(game, game.player) === '@erbium_custom_skin' && created.length === 1, 'skin texture should be cached');
+        assert(uiBrowserTest.resolveCustomSkinModel(game, game.player) === 'steve', 'classic model mismatch');
+        assert(uiBrowserTest.resolveCustomSkinModel(game, game.other) === null, 'other player must not use the custom model');
+        assert(uiBrowserTest.resolveCustomSkinArm(game, true) === 'arm_left' && uiBrowserTest.resolveCustomSkinArm(game, false) === 'arm', 'classic arm mismatch');
+        uiBrowserTest.cfg.customSkinSlim = 'Slim';
+        assert(uiBrowserTest.resolveCustomSkinModel(game, game.player) === 'steve_slim', 'slim model mismatch');
+        assert(uiBrowserTest.resolveCustomSkinArm(game, true) === 'arm_left_slim', 'slim left arm mismatch');
+        assert(uiBrowserTest.resolveCustomSkinArm(game, false) === 'arm_slim', 'slim right arm mismatch');
+        const previousSkins = window.Skins;
+        const previousXZ = window.XZ;
+        window.Skins = {
+          texOf() { return 'orig-tex'; },
+          modelOf() { return 'orig-model'; },
+          armOf() { return 'orig-arm'; },
+        };
+        window.XZ = { fpArms() { return 'potato_fp_arms'; } };
+        try {
+          uiBrowserTest.installCustomSkinHooks();
+          assert(window.Skins.texOf(game, game.player) === '@erbium_custom_skin', 'hooked local texture mismatch');
+          assert(window.Skins.texOf(game, game.other) === 'orig-tex', 'hooked other texture mismatch');
+          assert(window.Skins.modelOf(game, game.player) === 'steve_slim', 'hooked slim model mismatch');
+          assert(window.Skins.modelOf(game, game.other) === 'orig-model', 'hooked other model mismatch');
+          assert(window.Skins.armOf(game, true) === 'arm_left_slim' && window.Skins.armOf(game, false) === 'arm_slim', 'hooked slim arm mismatch');
+          assert(window.XZ.fpArms(game.renderer) === null, 'custom skin must bypass the game first-person arm texture');
+          uiBrowserTest.cfg.customSkin = false;
+          assert(window.Skins.texOf(game, game.player) === 'orig-tex', 'disabled hook must restore the original skin');
+          assert(window.XZ.fpArms(game.renderer) === 'potato_fp_arms', 'disabled hook must restore the game first-person arm texture');
+        } finally {
+          window.Skins = previousSkins;
+          window.XZ = previousXZ;
+        }
+        uiBrowserTest.cfg.customSkin = true; uiBrowserTest.cfg.customSkinSlim = 'Classic';
+        uiBrowserTest.clearCustomSkin();
+        assert(uiBrowserTest.cfg.customSkin === false, 'clear did not disable the custom skin');
+        assert(localStorage.getItem('erbium_custom_skin_v1') === null, 'clear did not remove stored skin');
+      });
+
+      await check('Hand Outline exposes only color/outline settings and no fake block option', async () => {
+        const slashCard = card('bladeSlash');
+        slashCard.querySelector('.pe-mod-head').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }));
+        await waitFor(() => slashCard.dataset.expanded === '1', 'Hand Outline settings');
+        const color = slashCard.querySelector('[data-key="bladeSlashColor"] input[type="color"]');
+        assert(color, 'hand outline color control missing');
+        color.value = '#ff8800'; color.dispatchEvent(new Event('input', { bubbles: true }));
+        assert(uiBrowserTest.cfg.bladeSlashColor === '#FF8800', 'outline color did not update');
+        assert(JSON.parse(localStorage.getItem('pe_assist_cfg_v1')).bladeSlashColor === '#FF8800', 'outline color was not persisted');
+        const head = slashCard.querySelector('.pe-mod-head');
+        click(head);
+        assert(uiBrowserTest.cfg.bladeSlash === true && slashCard.dataset.on === '1', 'hand outline did not enable');
+        click(head);
+        assert(uiBrowserTest.cfg.bladeSlash === false && slashCard.dataset.on === '0', 'hand outline did not disable');
+        assert(JSON.stringify(uiBrowserTest.MODULE_GROUPS.bladeSlash) === JSON.stringify(['bladeSlashColor']), 'hand outline must expose only its color setting');
+        assert(!slashCard.querySelector('[data-key="blockMode"], [data-key="swingSpeed"], [data-key="blocking"]'), 'fake block or swing options must not be added');
+      });
+
+      await check('Hand Outline draws colored silhouette passes around first-person arm and held item only', async () => {
+        const calls = { model: [], mesh: [], blendColors: [] };
+        const gl = {
+          BLEND: 1, DEPTH_TEST: 2, CONSTANT_COLOR: 3, ONE: 4, ZERO: 5,
+          DEPTH_WRITEMASK: 6, BLEND_SRC_RGB: 7, BLEND_DST_RGB: 8, BLEND_SRC_ALPHA: 9, BLEND_DST_ALPHA: 10, BLEND_COLOR: 11,
+          state: { blend: true, depthTest: true, depthMask: true, srcRgb: 771, dstRgb: 1, srcAlpha: 771, dstAlpha: 1, blendColor: [0, 0, 0, 0] },
+          isEnabled(kind) { return kind === this.BLEND ? this.state.blend : this.state.depthTest; },
+          getParameter(kind) {
+            if (kind === this.DEPTH_WRITEMASK) return this.state.depthMask;
+            if (kind === this.BLEND_SRC_RGB) return this.state.srcRgb;
+            if (kind === this.BLEND_DST_RGB) return this.state.dstRgb;
+            if (kind === this.BLEND_SRC_ALPHA) return this.state.srcAlpha;
+            if (kind === this.BLEND_DST_ALPHA) return this.state.dstAlpha;
+            if (kind === this.BLEND_COLOR) return this.state.blendColor;
+            return null;
+          },
+          enable(kind) { if (kind === this.BLEND) this.state.blend = true; if (kind === this.DEPTH_TEST) this.state.depthTest = true; },
+          disable(kind) { if (kind === this.BLEND) this.state.blend = false; if (kind === this.DEPTH_TEST) this.state.depthTest = false; },
+          depthMask(value) { this.state.depthMask = value; },
+          blendColor(...values) { this.state.blendColor = values; calls.blendColors.push(values); },
+          blendFuncSeparate() {}, blendFunc() {},
+        };
+        const baseVp = new Float32Array([1.2, 0, 0, 0, 0, 1.4, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+        const armMatrix = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.5, -0.5, -0.7, 1]);
+        const meshMatrix = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.2, 0, -0.8, 1]);
+        const unitMesh = { n: 4, f: new Float32Array([0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0]) };
+        class FakeRenderer {
+          constructor() {
+            this.gl = gl;
+            this.canvas = { width: 1280, height: 720 };
+            this.vp = baseVp;
+            this.models = { arm: { parts: [{ name: 'arm', pivot: [0, 0, 0], boxes: [[0, 0, -2, -10, -2, 4, 12, 4]] }] } };
+          }
+          drawModel(...args) { calls.model.push(args); return 'model'; }
+          drawMesh(...args) { calls.mesh.push({ args, vp: this.vp }); return 'mesh'; }
+        }
+        class FakeGame {
+          constructor() { this.renderer = new FakeRenderer(); }
+          drawHand() {
+            this.renderer.drawModel('arm', 'skin', armMatrix, {}, [1, 1], {}, { glint: 'item' });
+            this.renderer.drawMesh(unitMesh, meshMatrix, {}, {}, { glint: 'item' });
+          }
+          drawHandStack() { this.renderer.drawModel('arm', 'skin', armMatrix, {}, [1, 1], {}); }
+        }
+        const previousRenderer = window.Renderer, previousGame = window.Game;
+        window.Renderer = FakeRenderer; window.Game = FakeGame;
+        try {
+          uiBrowserTest.cfg.bladeSlash = false;
+          uiBrowserTest.updateBladeSlash();
+          const offGame = new FakeGame();
+          offGame.drawHand();
+          assert(calls.model.length === 1 && calls.mesh.length === 1, 'disabled outline must not add passes');
+          calls.model.length = 0; calls.mesh.length = 0;
+          uiBrowserTest.cfg.bladeSlash = true; uiBrowserTest.cfg.bladeSlashColor = '#FF8800';
+          const onGame = new FakeGame();
+          onGame.drawHand();
+          assert(calls.model.length === 2 && calls.mesh.length === 2, 'outline must draw one expanded silhouette plus the real arm/item');
+          const armOutline = calls.model[0], armReal = calls.model[1];
+          const itemOutline = calls.mesh[0], itemReal = calls.mesh[1];
+          const armOptions = armOutline[6], itemOptions = itemOutline.args[4];
+          assert(armOptions.overlay.join(',') === '1,1,1,1' && armOptions.bright === true && armOptions.attach === null && armOptions.glint === undefined, 'arm outline options mismatch');
+          assert(armOutline[2] !== armMatrix && armReal[2] === armMatrix, 'arm outline must expand a copy of the arm matrix');
+          assert(itemOptions.color.join(',') === '255,255,255,1' && itemOptions.glint === undefined, 'item outline options mismatch');
+          assert(itemOutline.args[1] !== meshMatrix && itemReal.args[1] === meshMatrix, 'item outline must expand a copy of the item matrix');
+          assert(armReal[6].glint === 'item' && itemReal.args[4].glint === 'item' && itemReal.args[4].color === undefined, 'real arm/item draws must keep their options');
+          assert(itemOutline.vp === baseVp && itemReal.vp === baseVp, 'item draws must keep the original vp');
+          assert(Math.abs(calls.blendColors[0][0] - 0.5) < 1e-6 && Math.abs(calls.blendColors[0][1] - 0.26667) < 1e-3, 'outline tint mismatch');
+          onGame.drawHandStack();
+          assert(calls.model.length === 4, 'drawHandStack must be outlined too');
+          assert(gl.state.blend === true && gl.state.depthTest === true && gl.state.depthMask === true, 'GL state must be restored');
+        } finally {
+          window.Renderer = previousRenderer; window.Game = previousGame;
+          uiBrowserTest.cfg.bladeSlash = false; uiBrowserTest.cfg.bladeSlashColor = '#FFFFFF';
+        }
+      });
+
+      await check('Player Highlight exposes player/bot colors, exclude-self and glow options and renders locally', async () => {
+        const highlightCard = card('playerHighlight');
+        const head = highlightCard.querySelector('.pe-mod-head');
+        click(head);
+        assert(uiBrowserTest.cfg.playerHighlight === true && highlightCard.dataset.on === '1', 'player highlight did not enable');
+        assert(JSON.parse(localStorage.getItem('pe_assist_cfg_v1')).playerHighlight === true, 'player highlight was not persisted');
+        click(head);
+        assert(uiBrowserTest.cfg.playerHighlight === false && highlightCard.dataset.on === '0', 'player highlight did not disable');
+        head.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }));
+        await waitFor(() => highlightCard.dataset.expanded === '1', 'Player Highlight settings');
+        assert(JSON.stringify(uiBrowserTest.MODULE_GROUPS.playerHighlight) === JSON.stringify(['playerHighlightPlayerColor', 'playerHighlightBotColor', 'playerHighlightExcludeSelf', 'playerHighlightGlow']), 'player highlight options mismatch');
+        const playerColor = highlightCard.querySelector('[data-key="playerHighlightPlayerColor"] input[type="color"]');
+        const botColor = highlightCard.querySelector('[data-key="playerHighlightBotColor"] input[type="color"]');
+        const exclude = highlightCard.querySelector('[data-key="playerHighlightExcludeSelf"]');
+        const glow = highlightCard.querySelector('[data-key="playerHighlightGlow"]');
+        assert(playerColor && botColor && exclude && glow, 'player/bot color, exclude self or glow control missing');
+        playerColor.value = '#12ab34'; playerColor.dispatchEvent(new Event('input', { bubbles: true }));
+        botColor.value = '#ff8800'; botColor.dispatchEvent(new Event('input', { bubbles: true }));
+        assert(uiBrowserTest.cfg.playerHighlightPlayerColor === '#12AB34' && uiBrowserTest.cfg.playerHighlightBotColor === '#FF8800', 'highlight color did not update');
+        click(exclude); click(glow);
+        assert(uiBrowserTest.cfg.playerHighlightExcludeSelf === true && uiBrowserTest.cfg.playerHighlightGlow === true, 'highlight options did not enable');
+        const storedOptions = JSON.parse(localStorage.getItem('pe_assist_cfg_v1'));
+        assert(storedOptions.playerHighlightPlayerColor === '#12AB34' && storedOptions.playerHighlightBotColor === '#FF8800', 'highlight colors were not persisted');
+        assert(storedOptions.playerHighlightExcludeSelf === true && storedOptions.playerHighlightGlow === true, 'highlight options were not persisted');
+        const oldGame = window.game;
+        const previousSkins = window.Skins;
+        const previousXZ = window.XZ;
+        const created = [];
+        const renderer = {
+          entityTex: {}, gl: { deleteTexture() {} },
+          tex2D(image, flag) {
+            const pixel = image.getContext('2d').getImageData(0, 0, 1, 1).data;
+            created.push([image.width, image.height, flag, pixel[0], pixel[1], pixel[2], pixel[3]]);
+            return { textureId: created.length };
+          },
+          vp: [0.15, 0, 0, 0, 0, 0.15, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+        };
+        const local = { id: 'self', pos: [0, 0, 0], h: 1.8, dead: false, deathTime: 0 };
+        const remote = { id: 'remote', type: 'player', pos: [0, 0, 0], h: 1.8, dead: false, deathTime: 0 };
+        const bot = { id: 'bot', type: 'player', xzeBot: {}, pos: [0, 0, 0], h: 1.8, dead: false, deathTime: 0 };
+        const zombie = { id: 'zombie', type: 'zombie', pos: [0, 0, 0], h: 1.8 };
+        const game = { state: 'play', player: local, perspective: 1, renderer, entities: [remote, bot, zombie], ui: {} };
+        window.game = game;
+        window.Skins = { texOf() { return 'orig-tex'; }, modelOf() { return 'orig-model'; }, armOf() { return 'orig-arm'; } };
+        window.XZ = { fpArms() { return 'potato_fp_arms'; } };
+        uiBrowserTest.cfg.playerHighlight = true; uiBrowserTest.cfg.customSkin = false;
+        try {
+          assert(uiBrowserTest.resolvePlayerHighlightTexture(game, local) === null, 'exclude self must skip the local model');
+          assert(uiBrowserTest.resolvePlayerHighlightTexture(game, remote) === '@erbium_player_highlight', 'remote player highlight missing');
+          assert(uiBrowserTest.resolvePlayerHighlightTexture(game, bot) === '@erbium_player_highlight_bot', 'bot highlight missing');
+          assert(uiBrowserTest.resolvePlayerHighlightTexture(game, zombie) === null, 'mobs must not be highlighted');
+          assert(created.length === 2, 'player and bot highlight textures must be separate');
+          assert(created[0][0] === 64 && created[0][1] === 64 && created[0][2] === false, 'player texture dimensions mismatch');
+          assert(created[0][3] === 0x12 && created[0][4] === 0xAB && created[0][5] === 0x34 && created[0][6] === 255, 'player texture color mismatch');
+          assert(created[1][3] === 0xFF && created[1][4] === 0x88 && created[1][5] === 0 && created[1][6] === 255, 'bot texture color mismatch');
+          assert(game.renderer.entityTex['@erbium_player_highlight'] && game.renderer.entityTex['@erbium_player_highlight_bot'], 'highlight textures were not stored');
+          uiBrowserTest.installCustomSkinHooks();
+          assert(window.Skins.texOf(game, local) === 'orig-tex', 'hooked excluded self changed');
+          assert(window.Skins.texOf(game, remote) === '@erbium_player_highlight', 'hooked remote highlight missing');
+          assert(window.Skins.texOf(game, bot) === '@erbium_player_highlight_bot', 'hooked bot highlight missing');
+          assert(window.Skins.texOf(game, zombie) === 'orig-tex', 'hooked mob texture changed');
+          assert(window.XZ.fpArms(renderer) === null, 'highlight glow must allow colored first-person hand texture');
+          uiBrowserTest.cfg.playerHighlightExcludeSelf = false;
+          assert(uiBrowserTest.resolvePlayerHighlightTexture(game, local) === '@erbium_player_highlight', 'local highlight missing after clearing exclude self');
+          assert(created.length === 2, 'existing category texture should be reused');
+          uiBrowserTest.cfg.playerHighlightExcludeSelf = true; uiBrowserTest.cfg.playerHighlightGlow = true;
+          uiBrowserTest.updatePlayerHighlight(1000);
+          const glowCanvas = document.getElementById('pe-highlight-glow');
+          assert(glowCanvas && glowCanvas.style.display === 'block', 'glow overlay did not open');
+          const pixels = glowCanvas.getContext('2d').getImageData(0, 0, glowCanvas.width, glowCanvas.height).data;
+          let lit = false;
+          for (let i = 3; i < pixels.length; i += 4) if (pixels[i] > 0) { lit = true; break; }
+          assert(lit, 'glow overlay did not draw visible pixels');
+          game.raycast = (eye, dir, dist) => ({ t: 0.01, point: [eye[0], eye[1], eye[2]] });
+          uiBrowserTest.updatePlayerHighlight(1008);
+          assert(glowCanvas.style.display === 'none', 'glow overlay must hide when every target is behind walls');
+          game.raycast = () => null;
+          uiBrowserTest.updatePlayerHighlight(1010);
+          assert(glowCanvas.style.display === 'block', 'glow overlay did not return when targets are visible');
+          uiBrowserTest.cfg.playerHighlightGlow = false;
+          uiBrowserTest.updatePlayerHighlight(1016);
+          assert(glowCanvas.style.display === 'none', 'glow overlay did not close when disabled');
+          uiBrowserTest.cfg.playerHighlight = false;
+          assert(window.Skins.texOf(game, local) === 'orig-tex', 'disabled highlight did not restore self texture');
+          assert(window.Skins.texOf(game, remote) === 'orig-tex', 'disabled highlight did not restore remote texture');
+          assert(window.Skins.texOf(game, bot) === 'orig-tex', 'disabled highlight did not restore bot texture');
+          assert(window.XZ.fpArms(renderer) === 'potato_fp_arms', 'disabled highlight did not restore first-person texture');
+        } finally {
+          window.game = oldGame;
+          window.Skins = previousSkins;
+          window.XZ = previousXZ;
+          uiBrowserTest.cfg.playerHighlight = false;
+          uiBrowserTest.cfg.playerHighlightPlayerColor = '#FFFFFF';
+          uiBrowserTest.cfg.playerHighlightBotColor = '#FFFFFF';
+          uiBrowserTest.cfg.playerHighlightExcludeSelf = false;
+          uiBrowserTest.cfg.playerHighlightGlow = false;
+        }
+      });
+
+      await check('No Fire Shake toggles and suppresses firing shake without changing recoil', async () => {
+        const shakeCard = card('noFireShake');
+        const head = shakeCard.querySelector('.pe-mod-head');
+        click(head);
+        assert(uiBrowserTest.cfg.noFireShake === true && shakeCard.dataset.on === '1', 'no fire shake did not enable');
+        assert(JSON.parse(localStorage.getItem('pe_assist_cfg_v1')).noFireShake === true, 'no fire shake was not persisted');
+        const previousXZ = window.XZ;
+        const calls = { kick: [], shake: [], fired: [] };
+        const xz = {
+          fireSoundOf() { return { name: 'fire_rifle' }; },
+          kick(value) { calls.kick.push(value); return value; },
+          shake(value) { calls.shake.push(value); return value; },
+          onFired() { calls.fired.push(1); },
+        };
+        window.XZ = xz;
+        uiBrowserTest.updateNoFireShake();
+        try {
+          xz.fireSoundOf(); xz.kick(5); xz.shake(2); xz.onFired();
+          assert(calls.kick.length === 1 && calls.kick[0] === 5, 'recoil kick changed or was skipped');
+          assert(calls.shake.length === 0, 'firing shake was not suppressed');
+          assert(calls.fired.length === 1, 'onFired was not preserved');
+          xz.shake(0.4);
+          assert(calls.shake.length === 1 && calls.shake[0] === 0.4, 'non-firing shake must remain');
+          click(head);
+          assert(uiBrowserTest.cfg.noFireShake === false && shakeCard.dataset.on === '0', 'no fire shake did not toggle off');
+          xz.fireSoundOf(); xz.kick(5); xz.shake(2); xz.onFired();
+          assert(calls.shake[calls.shake.length - 1] === 2, 'disabled no fire shake must restore firing shake');
+        } finally {
+          window.XZ = previousXZ;
+          uiBrowserTest.cfg.noFireShake = false;
+          if (shakeCard.dataset.on === '1') click(head);
+        }
+      });
+
+      await check('TargetHUD shows hit opponent panel while local crosshair health stays always visible', async () => {
+        const oldGame = window.game;
+        const previousLiving = window.Living;
+        const previousXZ = window.XZ;
+        const calls = [];
+        class FakeLiving {
+          constructor(game, name, health, maxHealth) {
+            this.game = game; this.name = name; this.type = 'player';
+            this.health = health; this.maxHealth = maxHealth;
+          }
+          hurt(damage, source) {
+            if (!source || source.attacker !== this.game.player) return false;
+            this.health = Math.max(0, this.health - damage);
+            return true;
+          }
+        }
+        const xz = {
+          onHitEntity(game, player, target, headshot, damage, killed, part) {
+            calls.push([game, player, target, headshot, damage, killed, part]);
+            return 'xz-original';
+          },
+        };
+        const local = new FakeLiving(null, 'Local', 18.5, 20);
+        const game = { state: 'play', world: { id: 'target-hud-world' }, player: local, renderer: { images: {} } };
+        local.game = game;
+        window.Living = FakeLiving;
+        window.XZ = xz;
+        window.game = game;
+        uiBrowserTest.cfg.targetHud = true;
+        uiBrowserTest.cfg.chinese = false;
+        try {
+          const start = performance.now();
+          uiBrowserTest.updateTargetHud(start);
+          const earlyCrosshair = document.getElementById('pe-crosshair-health');
+          assert(earlyCrosshair, 'crosshair health was not created');
+          assert(earlyCrosshair.dataset.visible === '1' && earlyCrosshair.textContent === '18.5', 'local crosshair health must be visible before any hit');
+          assert(!document.getElementById('pe-target-hud'), 'target panel must wait for a hit');
+
+          const first = new FakeLiving(game, 'Dummy', 20, 20);
+          assert(first.hurt(4, { attacker: local }) === true, 'melee hit was not accepted');
+          uiBrowserTest.updateTargetHud(performance.now());
+          const hud = document.getElementById('pe-target-hud');
+          const crosshair = document.getElementById('pe-crosshair-health');
+          assert(hud && crosshair, 'TargetHUD nodes were not created');
+          assert(hud.dataset.visible === '1' && hud.dataset.preview === '0', 'melee hit did not open TargetHUD');
+          assert(hud.querySelector('.pe-target-name').textContent === 'Dummy', 'TargetHUD target name mismatch');
+          assert(hud.querySelector('.pe-target-label').textContent === 'Target', 'TargetHUD label mismatch');
+          assert(hud.querySelector('.pe-target-health').textContent === '16', 'TargetHUD health value mismatch');
+          assert(hud.querySelector('.pe-target-fill').style.width === '80%', 'TargetHUD health bar width mismatch');
+          assert(crosshair.dataset.visible === '1' && crosshair.textContent === '18.5', 'crosshair must keep local player health');
+          assert(crosshair.lang === 'en', 'crosshair language mismatch');
+
+          const second = new FakeLiving(game, 'Ranged', 12.5, 20);
+          assert(xz.onHitEntity(game, local, second, true, 7.5, false, 'head') === 'xz-original', 'XZ hook must return the original result');
+          uiBrowserTest.updateTargetHud(performance.now());
+          assert(calls.length === 1 && calls[0][2] === second && calls[0][3] === true && calls[0][5] === false && calls[0][6] === 'head', 'XZ original call mismatch');
+          assert(hud.querySelector('.pe-target-name').textContent === 'Ranged', 'ranged hit did not switch target');
+          assert(hud.querySelector('.pe-target-health').textContent === '12.5', 'decimal health formatting mismatch');
+          assert(hud.querySelector('.pe-target-fill').style.width === '62.5%', 'decimal health bar width mismatch');
+          assert(crosshair.textContent === '18.5', 'crosshair must follow local health, not target health');
+
+          assert(xz.onHitEntity(game, local, second, false, 0, true, 'body') === 'xz-original', 'killed XZ hook must return the original result');
+          uiBrowserTest.updateTargetHud(performance.now());
+          assert(hud.querySelector('.pe-target-health').textContent === '0', 'killed target must display zero health');
+          assert(crosshair.textContent === '18.5', 'killed target must not overwrite local crosshair health');
+
+          local.health = 9.25;
+          uiBrowserTest.updateTargetHud(performance.now());
+          assert(crosshair.textContent === '9.3', 'crosshair must format local player health');
+          assert(hud.querySelector('.pe-target-health').textContent === '0', 'local health change must not alter target panel');
+
+          uiBrowserTest.cfg.chinese = true;
+          uiBrowserTest.updateTargetHud(performance.now());
+          assert(hud.querySelector('.pe-target-label').textContent === '目标' && crosshair.lang === 'zh-CN', 'TargetHUD Chinese locale mismatch');
+          uiBrowserTest.cfg.chinese = false;
+
+          uiBrowserTest.updateTargetHud(performance.now() + 1500);
+          assert(hud.dataset.visible === '0', 'target panel did not expire after hold time');
+          assert(crosshair.dataset.visible === '1' && crosshair.textContent === '9.3', 'local crosshair health must stay visible after target panel expires');
+
+          const third = new FakeLiving(game, 'Disabled', 20, 20);
+          uiBrowserTest.cfg.targetHud = false;
+          uiBrowserTest.updateTargetHud(performance.now());
+          assert(crosshair.dataset.visible === '0', 'disabled TargetHUD must hide crosshair health');
+          assert(third.hurt(3, { attacker: local }) === true, 'melee hook must stay transparent when disabled');
+          assert(xz.onHitEntity(game, local, third, false, 3, false, 'body') === 'xz-original', 'XZ hook must stay transparent when disabled');
+          uiBrowserTest.updateTargetHud(performance.now() + 10);
+          assert(hud.dataset.visible === '0' && crosshair.dataset.visible === '0', 'disabled TargetHUD must stay hidden');
+          assert(calls.length === 3, 'XZ original hook must still be invoked');
+        } finally {
+          uiBrowserTest.cfg.targetHud = false;
+          uiBrowserTest.cfg.chinese = false;
+          uiBrowserTest.clearTargetHud();
+          window.game = oldGame;
+          window.Living = previousLiving;
+          window.XZ = previousXZ;
+        }
+      });
+
+      click(category('Misc'));
+      await waitFor(() => category('Misc').dataset.active === '1' && card('watermark').hidden && !card('guiScale').hidden, 'Misc category');
+      await check('Misc exposes GUI Scale and Chinese without removed modules', async () => {
+        assert(JSON.stringify(visibleCards()) === JSON.stringify(['guiScale', 'chinese']), 'Misc modules mismatch');
+        const chineseToggle = card('chinese').querySelector('.pe-mod-head');
+        click(chineseToggle);
+        assert(uiBrowserTest.cfg.chinese === true && document.querySelector('#pe-hud').lang === 'zh-CN', 'Chinese toggle did not switch language');
+        assert(category('Render').lastElementChild.textContent === '渲染', 'category label did not switch to Chinese');
+        click(chineseToggle);
+        assert(uiBrowserTest.cfg.chinese === false && document.querySelector('#pe-hud').lang === 'en', 'Chinese toggle did not restore English');
+      });
+
+      await check('Chinese and English searches find retained cards', async () => {
+        click(category('Search'));
+        await waitFor(() => category('Search').dataset.active === '1', 'Search category');
+        const search = document.querySelector('.pe-search input');
+        for (const [term, key] of [['Watermark', 'watermark'], ['镜头视野', 'viewFov'], ['自定义皮肤', 'customSkin'], ['刀光', 'bladeSlash'], ['人物高亮', 'playerHighlight'], ['目标信息', 'targetHud'], ['TargetHUD', 'targetHud'], ['菜单缩放', 'guiScale'], ['功能列表', 'arraylist'], ['中文界面', 'chinese']]) {
+          search.value = term; search.dispatchEvent(new Event('input', { bubbles: true }));
+          assert(JSON.stringify(visibleCards()) === JSON.stringify([key]), term + ' search mismatch');
+        }
+        search.value = ''; search.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+
+      await check('Language changes update rendered category, labels and descriptions', async () => {
+        uiBrowserTest.cfg.chinese = true; uiBrowserTest.applyLanguage();
+        assert(category('Render').lastElementChild.textContent === '渲染', 'Chinese Render label mismatch');
+        assert(category('Misc').lastElementChild.textContent === '杂项', 'Chinese Misc label mismatch');
+        for (const key of Object.keys(names)) {
+          if (key === 'binds') continue;
+          assert(card(key).querySelector('.pe-mod-name').textContent === names[key][1], key + ' Chinese title mismatch');
+          assert(/\\p{Script=Han}/u.test(card(key).querySelector('.pe-description').textContent), key + ' description not translated');
+        }
+        uiBrowserTest.cfg.chinese = false; uiBrowserTest.applyLanguage();
+        for (const key of Object.keys(names)) {
+          if (key === 'binds') continue;
+          assert(card(key).querySelector('.pe-mod-name').textContent === names[key][0], key + ' English title did not restore');
+        }
+      });
+
+      await check('Theme, Config, Binding and Interface pages render and HUD editor opens', async () => {
+        for (const [id, selector] of [['Themes', '.pe-theme-card'], ['Configs', '[data-config-autosave]'], ['Bindings', '#pe-binds'], ['Interface', '[data-hud-editor]']]) {
+          click(category(id));
+          await waitFor(() => category(id).dataset.active === '1' && !document.querySelector('.pe-extra-page[data-page="' + id + '"]').hidden, id + ' page');
+          assert(document.querySelectorAll(selector).length > 0, id + ' content missing');
+        }
+        uiBrowserTest.cfg.panel = true;
+        click(document.querySelector('[data-hud-editor]'));
+        await waitFor(() => document.querySelector('#pe-hud-editor'), 'HUD editor');
+        assert(document.querySelectorAll('#pe-hud-editor [data-widget]').length === 4, 'HUD editor widgets mismatch');
+        assert(document.querySelector('#pe-hud-editor [data-widget="target"]'), 'TargetHUD widget missing from HUD editor');
+        click(document.querySelector('#pe-hud-editor button[title="Cancel"]'));
+        await waitFor(() => !document.querySelector('#pe-hud-editor'), 'HUD editor close');
+      });
+      return checks;
+    })()`);
+    assert(Array.isArray(result), 'Browser tests did not return a check list');
+    checks.push(...result);
+    for (const name of result) console.log('PASS ' + name);
+
+    await sleep(100);
+    assert(requests.length >= 1, 'Expected the offline fixture document request');
+    assert(requests.every(url => url.startsWith('https://www.bilibilitoy.com/')), 'Unexpected off-fixture browser request: ' + JSON.stringify(requests));
+    assert.deepEqual(errors, [], 'Browser errors: ' + JSON.stringify(errors));
+    checks.push('All browser requests were fulfilled by the offline fixture and no browser errors occurred');
+    console.log('PASS ' + checks[checks.length - 1]);
+
+    const browserVersion = await browserCdp.send('Browser.getVersion');
+    const report = {
+      version: pkg.version,
+      count: checks.length,
+      checks,
+      errors,
+      sourceSha256: crypto.createHash('sha256').update(source).digest('hex'),
+      browser: browserVersion.product,
+      requests,
+      scope: 'Offline UI fixture only; no live game or multiplayer verification',
+    };
+    fs.writeFileSync(path.join(out, 'ui-browser-results.json'), JSON.stringify(report, null, 2));
+    console.log(JSON.stringify({ count: checks.length, report: path.join(out, 'ui-browser-results.json') }));
+  } finally {
+    if (pageCdp) pageCdp.close();
+    if (browserCdp) {
+      if (targetId) await browserCdp.send('Target.closeTarget', { targetId }).catch(() => {});
+      await browserCdp.send('Browser.close').catch(() => {});
+      browserCdp.close();
+    }
+    if (chrome && chrome.exitCode === null) {
+      const exited = new Promise(resolve => chrome.once('exit', resolve));
+      await Promise.race([exited, sleep(3000)]);
+      if (chrome.exitCode === null) {
+        chrome.kill();
+        await Promise.race([exited, sleep(1500)]);
+      }
+    }
+    const resolvedProfile = path.resolve(profile);
+    if (path.dirname(resolvedProfile) === path.resolve(os.tmpdir()) && path.basename(resolvedProfile).startsWith('erbium-legit-ui-chrome-')) {
+      try { fs.rmSync(resolvedProfile, { recursive: true, force: true }); }
+      catch (error) { console.warn('Could not remove temporary Chrome profile:', error.message); }
+    }
+  }
+}
+
+run().catch(error => { console.error(error); process.exitCode = 1; });

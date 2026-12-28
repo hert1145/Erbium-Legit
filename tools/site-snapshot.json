@@ -1,0 +1,14 @@
+{
+  "entry_url": "https://www.bilibili.com/toy/potatoepic/index.html",
+  "fallback_game_url": "https://www.bilibilitoy.com/toy/potatoepic/57267118414848-v69283/index.html",
+  "game_url_pattern": "https://www\\.bilibilitoy\\.com/toy/potatoepic/[0-9]+-v[0-9]+/index\\.html",
+  "allowed_origins": ["https://www.bilibili.com", "https://www.bilibilitoy.com", "https://s1.hdslb.com", "https://i0.hdslb.com", "https://i1.hdslb.com", "https://i2.hdslb.com"],
+  "seed_paths": ["mods/index.json"],
+  "baseline_archive": "snapshots/baseline.zip",
+  "snapshot_root": ".site-snapshots",
+  "workers": 6,
+  "timeout_seconds": 25,
+  "max_resources": 2000,
+  "max_file_bytes": 33554432,
+  "max_total_bytes": 536870912
+}

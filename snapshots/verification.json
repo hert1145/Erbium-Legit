@@ -1,0 +1,22 @@
+{
+  "baseline_id": "20261129T091755Z-7a603f92",
+  "game_version": "69283",
+  "capture_complete": true,
+  "captured_resources": 293,
+  "unpacked_modules": 92,
+  "mod_manifest_files": 256,
+  "required_failures": 0,
+  "inferred_url_failures": 77,
+  "archive_sha256": "24ee1917de657d1a3e44115cc73caa937f7c71750b258188c47c5ec984a3a1cc",
+  "tool_sha256": "edead1d8265869fa3b712ea0a318668cfab0fca75b580cc9d45a95e3175ca102",
+  "offline_test_cases_passed": 13,
+  "archive_all_hashes_verified": true,
+  "live_fresh_checkout_smoke": {
+    "used_repository_zip_as_previous": true,
+    "resource_changes": 0,
+    "module_changes": 0,
+    "unchanged_resources": 293,
+    "unchanged_modules": 92
+  },
+  "application_bundle_sha256": "b2ad62b20dd4e7a083e36fb678d02089859f210174b98f6fbd80026550392c19"
+}

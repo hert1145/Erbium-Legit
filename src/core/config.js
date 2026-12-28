@@ -1,0 +1,63 @@
+  const KEY = 'pe_assist_cfg_v1';
+  const CONFIG_ALLOWED_KEYS = new Set([
+    'watermark', 'arraylist', 'performance', 'viewFov', 'customSkin', 'customSkinSlim',
+    'bladeSlash', 'bladeSlashColor', 'playerHighlight', 'playerHighlightPlayerColor', 'playerHighlightBotColor',
+    'playerHighlightExcludeSelf', 'playerHighlightGlow', 'noFireShake',
+    'targetHud',
+    'guiScale', 'panel', 'keys',
+    'theme', 'chinese', 'configAutoSave', 'notifications', 'notificationDuration', 'notificationPosition',
+    'arrayBackground', 'arraySidebar', 'arrayGlow', 'arrayShadow', 'arrayTags', 'arrayFontSize', 'arrayFilter', 'arrayColorMode',
+    'hudWatermarkX', 'hudWatermarkY', 'hudArrayX', 'hudArrayY', 'hudTargetX', 'hudTargetY', 'hudNotificationsX', 'hudNotificationsY', 'hudSnapping',
+  ]);
+  const CONFIG_BIND_KEYS = new Set([
+    'watermark', 'arraylist', 'performance', 'customSkin', 'bladeSlash', 'playerHighlight', 'noFireShake', 'targetHud', 'chinese', 'panel',
+  ]);
+  const savedCfg = readCfg() || {};
+  const savedCfgKeys = savedCfg && typeof savedCfg === 'object' && !Array.isArray(savedCfg) ? savedCfg : {};
+  const savedKeys = savedCfgKeys.keys && typeof savedCfgKeys.keys === 'object' && !Array.isArray(savedCfgKeys.keys) ? savedCfgKeys.keys : {};
+  let cfgWasPruned = Object.keys(savedKeys).some(key => !CONFIG_BIND_KEYS.has(key) || typeof savedKeys[key] !== 'string');
+  const cfg = {
+    watermark: true,
+    arraylist: true,
+    performance: false,
+    viewFov: 0,
+    customSkin: false,
+    customSkinSlim: 'Classic',
+    bladeSlash: false,
+    bladeSlashColor: '#FFFFFF',
+    playerHighlight: false,
+    playerHighlightPlayerColor: '#FFFFFF',
+    playerHighlightBotColor: '#FFFFFF',
+    playerHighlightExcludeSelf: false,
+    playerHighlightGlow: false,
+    noFireShake: false,
+    targetHud: false,
+    guiScale: 1,
+    panel: true,
+  };
+  for (const [key, value] of Object.entries(savedCfgKeys)) {
+    if (!CONFIG_ALLOWED_KEYS.has(key)) { cfgWasPruned = true; continue; }
+    cfg[key] = value;
+  }
+  if (typeof cfg.viewFov !== 'number' || !Number.isFinite(cfg.viewFov)) cfg.viewFov = 0;
+  cfg.viewFov = Math.max(0, Math.min(140, Math.round(cfg.viewFov)));
+  if (typeof cfg.customSkin !== 'boolean') cfg.customSkin = false;
+  if (cfg.customSkinSlim !== 'Classic' && cfg.customSkinSlim !== 'Slim') cfg.customSkinSlim = 'Classic';
+  if (typeof cfg.bladeSlash !== 'boolean') cfg.bladeSlash = false;
+  if (typeof cfg.bladeSlashColor !== 'string' || !/^#[0-9a-f]{6}$/i.test(cfg.bladeSlashColor)) cfg.bladeSlashColor = '#FFFFFF';
+  cfg.bladeSlashColor = cfg.bladeSlashColor.toUpperCase();
+  if (typeof cfg.playerHighlight !== 'boolean') cfg.playerHighlight = false;
+  for (const key of ['playerHighlightPlayerColor', 'playerHighlightBotColor']) {
+    if (typeof cfg[key] !== 'string' || !/^#[0-9a-f]{6}$/i.test(cfg[key])) cfg[key] = '#FFFFFF';
+    cfg[key] = cfg[key].toUpperCase();
+  }
+  if (typeof cfg.playerHighlightExcludeSelf !== 'boolean') cfg.playerHighlightExcludeSelf = false;
+  if (typeof cfg.playerHighlightGlow !== 'boolean') cfg.playerHighlightGlow = false;
+  if (typeof cfg.noFireShake !== 'boolean') cfg.noFireShake = false;
+  if (typeof cfg.targetHud !== 'boolean') cfg.targetHud = false;
+  cfg.keys = { panel: 'ShiftRight' };
+  for (const [key, value] of Object.entries(savedKeys)) {
+    if (!CONFIG_BIND_KEYS.has(key)) { cfgWasPruned = true; continue; }
+    if (typeof value === 'string') cfg.keys[key] = value;
+  }
+
