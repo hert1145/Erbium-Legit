@@ -89,7 +89,7 @@ function expose() {
     applyCustomSkinData, clearCustomSkin, resolveCustomSkinTexture, resolveCustomSkinModel,
     resolveCustomSkinArm, installCustomSkinHooks, updateBladeSlash,
     resolvePlayerHighlightTexture, updatePlayerHighlight, updateNoFireShake,
-    updateTargetHud, clearTargetHud, targetHudFormatHealth,
+    updateAimAssist, updateTargetHud, clearTargetHud, targetHudFormatHealth,
   };
 }
 
@@ -209,7 +209,7 @@ async function run() {
       performance: ['Performance', '性能显示'], viewFov: ['View FOV', '镜头视野'],
       customSkin: ['Custom Skin', '自定义皮肤'], bladeSlash: ['Hand Outline', '刀光'],
       playerHighlight: ['Player Highlight', '人物高亮'], targetHud: ['TargetHUD', '目标信息'],
-      noFireShake: ['No Fire Shake', '开枪无抖动'],
+      noFireShake: ['No Fire Shake', '开枪无抖动'], aimAssist: ['Aim Assist', '辅助瞄准'],
       guiScale: ['GUI Scale', '菜单缩放'], chinese: ['Chinese', '中文界面'], binds: ['Key Bindings', '按键绑定'],
     };
     const result = await pageCdp.evaluate(`(async () => {
@@ -229,11 +229,11 @@ async function run() {
       const visibleCards = () => [...document.querySelectorAll('.pe-mod:not([hidden])')].map(node => node.dataset.module);
       const removedCards = ['legitAim', 'legitAimMode', 'legitAimFov', 'legitAimRange', 'legitAimSpeed', 'legitAimReaction', 'legitAimNoise', 'legitRecoil', 'legitRecoilStrength', 'legitRecoilSpeed', 'legitRecoilDelay', 'legitBallistics', 'legitBallisticsFov', 'legitBallisticsStrength', 'legitMoveFix', 'aim', 'silent', 'trigger', 'esp', 'name', 'hp', 'dist', 'showFov', 'tracer', 'thirdPerson', 'rollSpeed', 'bhop', 'fly', 'disabler', 'acBypass'];
 
-      await check('Erbium-Legit 0.1.1 UI build renders numeric version and only Render/Misc categories', async () => {
+      await check('Erbium-Legit 0.1.1 UI build renders numeric version and only Render/Legit/Misc categories', async () => {
         assert(document.querySelector('.pe-brand').childNodes[0].textContent === 'Erbium-Legit', 'brand mismatch');
         assert(document.querySelector('.pe-brand small').textContent === ${JSON.stringify(pkg.version)}, 'version display mismatch');
-        assert(JSON.stringify(uiBrowserTest.GUI_CATS) === JSON.stringify(['Render', 'Misc']), 'category catalog mismatch');
-        assert(category('Render') && category('Misc') && !category('Legit'), 'sidebar categories mismatch');
+        assert(JSON.stringify(uiBrowserTest.GUI_CATS) === JSON.stringify(['Render', 'Legit', 'Misc']), 'category catalog mismatch');
+        assert(category('Render') && category('Legit') && category('Misc'), 'sidebar categories mismatch');
         assert(uiBrowserTest.cfg.legitAim === undefined && uiBrowserTest.cfg.esp === undefined, 'removed settings remained');
         assert(JSON.stringify(uiBrowserTest.cfg.keys) === JSON.stringify({ panel: 'ShiftRight' }), 'removed bindings remained');
         const stored = JSON.parse(localStorage.getItem('pe_assist_cfg_v1'));
@@ -686,6 +686,45 @@ async function run() {
         }
       });
 
+      click(category('Legit'));
+      await waitFor(() => category('Legit').dataset.active === '1' && card('watermark').hidden && !card('aimAssist').hidden, 'Legit category');
+      await check('Legit exposes Aim Assist and gently damps mouse input near enemies without snapping aim', async () => {
+        assert(JSON.stringify(visibleCards()) === JSON.stringify(['aimAssist']), 'Legit modules mismatch');
+        const aimCard = card('aimAssist');
+        const head = aimCard.querySelector('.pe-mod-head');
+        click(head);
+        assert(uiBrowserTest.cfg.aimAssist === true && aimCard.dataset.on === '1', 'aim assist did not enable');
+        assert(JSON.parse(localStorage.getItem('pe_assist_cfg_v1')).aimAssist === true, 'aim assist was not persisted');
+        const previousSens = window.Sens, oldGame = window.game;
+        const calls = [];
+        const sens = {
+          turn(game, source, dx, dy, invertX, invertY) { calls.push([dx, dy, source, invertX, invertY]); return 'turn-result'; },
+        };
+        const player = { pos: [0, 0, 0], yaw: 0, pitch: 0, eye: () => 1.62, dead: false, deathTime: 0 };
+        const enemy = { id: 'enemy', type: 'player', pos: [0, 0.324, -5], h: 1.8, w: 0.6 };
+        const game = { state: 'play', player, ui: {}, entities: [enemy], lookDir() { return [0, 0, -1]; } };
+        window.Sens = sens; window.game = game;
+        try {
+          uiBrowserTest.updateAimAssist();
+          const result = sens.turn(game, 'mouse', 100, 50, false, true);
+          assert(result === 'turn-result', 'Sens.turn return value changed');
+          const last = calls[calls.length - 1];
+          assert(last[0] < 100 && last[0] >= 92 && last[1] < 50 && last[1] >= 46, 'aim assist damping must be present but small');
+          assert(last[2] === 'mouse' && last[3] === false && last[4] === true, 'Sens.turn arguments changed');
+          assert(player.yaw === 0 && player.pitch === 0, 'aim assist must not snap camera automatically');
+          click(head);
+          assert(uiBrowserTest.cfg.aimAssist === false && aimCard.dataset.on === '0', 'aim assist did not disable');
+          uiBrowserTest.updateAimAssist();
+          sens.turn(game, 'mouse', 100, 50, false, true);
+          assert(calls.at(-1)[0] === 100 && calls.at(-1)[1] === 50, 'disabled aim assist must not damp input');
+        } finally {
+          window.Sens = previousSens;
+          window.game = oldGame;
+          uiBrowserTest.cfg.aimAssist = false;
+          if (aimCard.dataset.on === '1') click(head);
+        }
+      });
+
       click(category('Misc'));
       await waitFor(() => category('Misc').dataset.active === '1' && card('watermark').hidden && !card('guiScale').hidden, 'Misc category');
       await check('Misc exposes GUI Scale and Chinese without removed modules', async () => {
@@ -702,7 +741,7 @@ async function run() {
         click(category('Search'));
         await waitFor(() => category('Search').dataset.active === '1', 'Search category');
         const search = document.querySelector('.pe-search input');
-        for (const [term, key] of [['Watermark', 'watermark'], ['镜头视野', 'viewFov'], ['自定义皮肤', 'customSkin'], ['刀光', 'bladeSlash'], ['人物高亮', 'playerHighlight'], ['目标信息', 'targetHud'], ['TargetHUD', 'targetHud'], ['菜单缩放', 'guiScale'], ['功能列表', 'arraylist'], ['中文界面', 'chinese']]) {
+        for (const [term, key] of [['Watermark', 'watermark'], ['镜头视野', 'viewFov'], ['自定义皮肤', 'customSkin'], ['刀光', 'bladeSlash'], ['人物高亮', 'playerHighlight'], ['目标信息', 'targetHud'], ['TargetHUD', 'targetHud'], ['菜单缩放', 'guiScale'], ['功能列表', 'arraylist'], ['中文界面', 'chinese'], ['开枪无抖动', 'noFireShake'], ['Aim Assist', 'aimAssist'], ['辅助瞄准', 'aimAssist']]) {
           search.value = term; search.dispatchEvent(new Event('input', { bubbles: true }));
           assert(JSON.stringify(visibleCards()) === JSON.stringify([key]), term + ' search mismatch');
         }
@@ -712,6 +751,7 @@ async function run() {
       await check('Language changes update rendered category, labels and descriptions', async () => {
         uiBrowserTest.cfg.chinese = true; uiBrowserTest.applyLanguage();
         assert(category('Render').lastElementChild.textContent === '渲染', 'Chinese Render label mismatch');
+        assert(category('Legit').lastElementChild.textContent === '合法', 'Chinese Legit label mismatch');
         assert(category('Misc').lastElementChild.textContent === '杂项', 'Chinese Misc label mismatch');
         for (const key of Object.keys(names)) {
           if (key === 'binds') continue;

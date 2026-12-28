@@ -24,6 +24,7 @@
     try { updatePlayerHighlight(now); } catch (error) {  }
     try { updateTargetHud(now); } catch (error) {  }
     try { updateNoFireShake(); } catch (error) {  }
+    try { updateAimAssist(); } catch (error) {  }
     updateHudLayout();
   }
 
@@ -50,7 +51,7 @@
     host.replaceChildren();
     const box = ui('div', 'pe-rise-notice'); box.dataset.level = item.level;
     const module = moduleEntries().find(module => module.key === item.moduleKey);
-    const glyphs = { Render: 'g', Misc: 'c', Interface: 'g' };
+    const glyphs = { Render: 'g', Legit: 'a', Misc: 'c', Interface: 'g' };
     const icon = ui('div', 'pe-notice-icon', module ? glyphs[module.cat] || 'c' : ({ success: '\u2713', warning: '!', error: '\u00d7', info: 'i' }[item.level] || 'i'));
     icon.style.fontFamily = module ? 'RiseIcon1' : 'Arial,sans-serif';
     icon.dataset.icon = module ? module.cat : item.level; icon.setAttribute('aria-hidden', 'true');

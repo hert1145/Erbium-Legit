@@ -26,7 +26,7 @@ const items = [...GUI_ITEMS];
 
 assert.deepEqual(Object.keys(MODULE_NAMES).sort(), items.map(item => item.key).sort(), 'MODULE_NAMES must describe only existing menu entries');
 assert.deepEqual(Object.keys(MODULE_DESCRIPTIONS).sort(), items.map(item => item.key).sort(), 'MODULE_DESCRIPTIONS must describe only existing menu entries');
-assert.deepEqual([...GUI_CATS], ['Render', 'Misc']);
+assert.deepEqual([...GUI_CATS], ['Render', 'Legit', 'Misc']);
 
 for (const item of items) {
   const name = MODULE_NAMES[item.key];
@@ -43,6 +43,7 @@ for (const item of items) {
 }
 
 assert.equal(translate('Render', true), '渲染');
+assert.equal(translate('Legit', true), '合法');
 assert.equal(translate('Misc', true), '杂项');
 assert.equal(translate('View FOV', true), '镜头视野');
 assert.equal(translate('Custom Skin', true), '自定义皮肤');
@@ -56,13 +57,14 @@ assert.equal(translate('Exclude Self', true), '排除自己');
 assert.equal(translate('Glow', true), '发光');
 assert.equal(translate('TargetHUD', true), '目标信息');
 assert.equal(translate('No Fire Shake', true), '开枪无抖动');
+assert.equal(translate('Aim Assist', true), '辅助瞄准');
 assert.equal(translate('Target', true), '目标');
 assert.equal(translate('Preview', true), '预览');
 assert.equal(translate('Target information', true), '当前目标信息');
 assert.equal(translate('Risk', true), '危险');
 assert.equal(translate('Risk', false), 'Risk');
 
-for (const removed of ['Legit', 'Noise Aim', 'Legit Recoil', 'Legit Ballistics', 'Move Fix', 'Bhop', 'Name Tags', 'Disabler', 'Container ESP', 'Fly', 'Trigger Bot']) {
+for (const removed of ['Noise Aim', 'Legit Recoil', 'Legit Ballistics', 'Move Fix', 'Bhop', 'Name Tags', 'Disabler', 'Container ESP', 'Fly', 'Trigger Bot']) {
   assert.equal(translate(removed, true), removed, 'Removed feature must not retain a translation: ' + removed);
 }
 

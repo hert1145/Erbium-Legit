@@ -2,7 +2,7 @@
 
 Erbium-Legit 是面向 Bilibili Potato Epic 的拆分源码用户脚本工程，当前版本为 **0.1.1 测试版**。
 
-本工程只保留纯界面框架与视觉功能，不包含作弊、反检测、反作弊绕过、透视或自动化战斗模块。
+本工程只保留纯界面框架、视觉功能与轻度辅助瞄准，不包含自动锁定、作弊、反检测、反作弊绕过、透视或自动化战斗模块。
 
 ## 功能
 
@@ -17,6 +17,10 @@ Erbium-Legit 是面向 Bilibili Potato Epic 的拆分源码用户脚本工程，
 - **Player Highlight / 人物高亮**：将玩家、队友与人机模型替换为可分别自定义的纯色，支持排除自己与发光；发光仅对视野内未被墙体遮挡的目标显示，隔墙不发光。
 - **TargetHUD / 目标信息**：命中目标时显示目标面板（名称、头像、血条和血量），约 1 秒后隐藏；准星下方常亮显示自身剩余血量。
 - **No Fire Shake / 开枪无抖动**：移除开枪时的镜头抖动动画，保留原有后坐力、散布、射速与弹药逻辑，不影响近战或爆炸等其他抖动。
+
+### Legit / 合法
+
+- **Aim Assist / 辅助瞄准**：准星靠近敌方玩家或人机时轻微降低鼠标转动速度，阻尼很小；不会自动吸附或锁定敌人，不改变后坐力与射击逻辑，对队友、隔墙目标、死亡或隐身目标无效。
 
 ### Misc / 杂项
 
@@ -49,8 +53,8 @@ npm run check
 ```text
 built   dist/Erbium-Legit.user.js
 version 0.1.1
-size    838076
-sha256  76E370C9AD6D585334A067196B0481E71ABA9350308E11F3FDA692AFD852E480
+size    844866
+sha256  E1B590F8B02F4F06F5FDD6BAA8D8DDE18F1648418F0AF2971655A26CAA358491
 ```
 
 构建是纯拼接：`build.mjs` 按 `PARTS` 顺序读取 `src/` 片段，替换字体与版本占位符后写出，不做压缩或转译。请修改 `src/`、`assets/` 与构建配置，不要直接修改 `dist/` 产物。
@@ -58,13 +62,14 @@ sha256  76E370C9AD6D585334A067196B0481E71ABA9350308E11F3FDA692AFD852E480
 ## 测试
 
 ```powershell
-npm run test             # 界面、配置、皮肤、刀光、人物高亮、目标信息、开枪无抖动、FOV、本地化
+npm run test             # 界面、配置、皮肤、刀光、人物高亮、目标信息、开枪无抖动、辅助瞄准、FOV、本地化
 npm run test:ui          # 配置、目录、绑定、导入导出与旧字段清理
 npm run test:skin        # 自定义皮肤
 npm run test:slash       # 刀光
 npm run test:highlight   # 人物高亮
 npm run test:targethud   # 目标信息
 npm run test:noshake     # 开枪无抖动
+npm run test:aimassist   # 辅助瞄准
 npm run test:fov         # 镜头视野
 npm run test:i18n        # 中英文案与词典
 npm run test:ui:browser  # 离线浏览器界面测试
@@ -89,6 +94,7 @@ src/
   data/                 模块目录、中英文案、主题与默认配置
   ui/                   ClickGUI、HUD、对话框、配置与国际化
   render/               View FOV、自定义皮肤、刀光、人物高亮、TargetHUD、开枪无抖动
+  legit/                辅助瞄准输入阻尼
   boot/                 主循环、按键与启动初始化
 tests/                  Node 与浏览器回归测试
 tools/                  构建校验与网站快照工具

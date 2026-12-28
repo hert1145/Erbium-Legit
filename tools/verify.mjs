@@ -15,6 +15,7 @@ const FORMAL_TESTS = [
   ['player-highlight', 'tests/player_highlight_test.mjs'],
   ['target-hud', 'tests/target_hud_test.mjs'],
   ['no-fire-shake', 'tests/no_fire_shake_test.mjs'],
+  ['aim-assist', 'tests/aim_assist_test.mjs'],
   ['fov', 'tests/fov_test.mjs'],
   ['localization', 'tests/localization_test.mjs'],
 ];

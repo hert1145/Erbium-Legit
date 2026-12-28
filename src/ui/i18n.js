@@ -2,6 +2,7 @@
   const ZH_CN = {
     "Search": "搜索",
     "Render": "渲染",
+    "Legit": "合法",
     "Misc": "杂项",
     "Themes": "主题",
     "Configs": "配置",

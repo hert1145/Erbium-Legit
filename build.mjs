@@ -27,6 +27,7 @@ const PARTS = [
   'src/render/playerhighlight.js',
   'src/render/targethud.js',
   'src/render/noshake.js',
+  'src/legit/aimassist.js',
   'src/boot/frame.js',
   'src/boot/keys.js',
   'src/boot/init.js',

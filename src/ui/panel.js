@@ -280,7 +280,7 @@
       } else filter();
     };
     extraPages = buildRisePages(content, showCategory);
-    const glyphs = { Search: ['U', true], Render: ['g'], Misc: ['c'], Themes: ['U', true], Configs: ['m', true], Bindings: ['f'], Interface: ['g'] };
+    const glyphs = { Search: ['U', true], Render: ['g'], Legit: ['a'], Misc: ['c'], Themes: ['U', true], Configs: ['m', true], Bindings: ['f'], Interface: ['g'] };
     for (const id of ['Search', ...GUI_CATS, 'Themes', 'Configs', 'Bindings', 'Interface']) {
       const button = ui('button', 'pe-cat'); button.type = 'button'; button.dataset.cat = id;
       const icon = ui('span', 'pe-icon' + (glyphs[id][1] ? ' pe-icon-alt' : ''), glyphs[id][0]);
