@@ -85,7 +85,7 @@ class CdpClient {
 function expose() {
   window.uiBrowserTest = {
     cfg, GUI_ITEMS, GUI_CATS, MODULE_GROUPS, MODULE_NAMES, MODULE_DESCRIPTIONS,
-    buildPanel, setPanelVisible, applyLanguage, translate, applyViewFov, applyRenderDistance,
+    buildPanel, setPanelVisible, applyLanguage, translate, applyViewFov, applyRenderDistance, applyPerformanceBoost,
     applyCustomSkinData, clearCustomSkin, resolveCustomSkinTexture, resolveCustomSkinModel,
     resolveCustomSkinArm, installCustomSkinHooks, updateBladeSlash,
     resolvePlayerHighlightTexture, updatePlayerHighlight, updateNoFireShake,
@@ -206,7 +206,7 @@ async function run() {
 
     const names = {
       watermark: ['Watermark', '客户端水印'], arraylist: ['Module List', '功能列表'],
-      performance: ['Performance', '性能显示'], viewFov: ['View FOV', '镜头视野'],
+      performance: ['Performance', '性能显示'], performanceBoost: ['Performance Boost', '性能优化'], viewFov: ['View FOV', '镜头视野'],
       renderDistance: ['Render Distance', '渲染距离'],
       customSkin: ['Custom Skin', '自定义皮肤'], bladeSlash: ['Hand Outline', '刀光'],
       playerHighlight: ['Player Highlight', '人物高亮'], targetHud: ['TargetHUD', '目标信息'],
@@ -249,8 +249,8 @@ async function run() {
 
       click(category('Render'));
       await waitFor(() => category('Render').dataset.active === '1' && card('guiScale').hidden && !card('watermark').hidden && !card('viewFov').hidden, 'Render category');
-      await check('Render exposes only Watermark, ArrayList, Performance, View FOV, Render Distance, Custom Skin, Hand Outline, Player Highlight, TargetHUD and No Fire Shake', async () => {
-        assert(JSON.stringify(visibleCards()) === JSON.stringify(['watermark', 'arraylist', 'performance', 'viewFov', 'renderDistance', 'customSkin', 'bladeSlash', 'playerHighlight', 'targetHud', 'noFireShake']), 'Render modules mismatch');
+      await check('Render exposes only Watermark, ArrayList, Performance, Performance Boost, View FOV, Render Distance, Custom Skin, Hand Outline, Player Highlight, TargetHUD and No Fire Shake', async () => {
+        assert(JSON.stringify(visibleCards()) === JSON.stringify(['watermark', 'arraylist', 'performance', 'performanceBoost', 'viewFov', 'renderDistance', 'customSkin', 'bladeSlash', 'playerHighlight', 'targetHud', 'noFireShake']), 'Render modules mismatch');
         const toggle = card('watermark').querySelector('.pe-mod-head');
         assert(card('watermark').dataset.on === '1' && toggle.getAttribute('aria-pressed') === 'true', 'watermark should start enabled');
         click(toggle);
@@ -276,6 +276,41 @@ async function run() {
         assert(window.game.settings.fov === 90, 'View FOV 0 did not restore the original camera');
         window.game = oldGame;
         uiBrowserTest.cfg.viewFov = 95;
+      });
+
+      await check('Performance Boost aggressively optimizes game rendering and restores it when disabled', async () => {
+        const boostCard = card('performanceBoost');
+        const head = boostCard.querySelector('.pe-mod-head');
+        click(head);
+        assert(uiBrowserTest.cfg.performanceBoost === true && boostCard.dataset.on === '1', 'performance boost did not enable');
+        assert(JSON.parse(localStorage.getItem('pe_assist_cfg_v1')).performanceBoost === true, 'performance boost was not persisted');
+        const oldGame = window.game;
+        const game = {
+          settings: { renderDist: 12, shaders: 2, clouds: true, graphics: 'fancy' },
+          renderer: { renderDist: 12, resScale: 1, showClouds: true },
+          sizeCalls: 0, graphicsCalls: 0,
+          sizeCanvas() { this.sizeCalls++; },
+          graphicsChanged() { this.graphicsCalls++; },
+        };
+        window.game = game;
+        try {
+          uiBrowserTest.applyPerformanceBoost();
+          assert(game.settings.renderDist === 3 && game.renderer.renderDist === 3, 'render distance was not capped');
+          assert(game.settings.shaders === 0 && game.settings.clouds === false && game.settings.graphics === 'fast', 'shader/cloud/graphics optimization mismatch');
+          assert(game.renderer.showClouds === false && game.renderer.resScale === 0.5, 'renderer optimization mismatch');
+          assert(game.sizeCalls === 1 && game.graphicsCalls === 1, 'optimization side effects missing');
+          click(head);
+          assert(uiBrowserTest.cfg.performanceBoost === false && boostCard.dataset.on === '0', 'performance boost did not disable');
+          uiBrowserTest.applyPerformanceBoost();
+          assert(game.settings.renderDist === 12 && game.renderer.renderDist === 12, 'render distance was not restored');
+          assert(game.settings.shaders === 2 && game.settings.clouds === true && game.settings.graphics === 'fancy', 'shader/cloud/graphics was not restored');
+          assert(game.renderer.showClouds === true && game.renderer.resScale === 1, 'renderer was not restored');
+          assert(game.sizeCalls === 2 && game.graphicsCalls === 2, 'restoration side effects missing');
+        } finally {
+          window.game = oldGame;
+          uiBrowserTest.cfg.performanceBoost = false;
+          if (boostCard.dataset.on === '1') click(head);
+        }
       });
 
       await check('Render Distance controls override and restore both game and renderer distance', async () => {
@@ -797,7 +832,7 @@ async function run() {
         click(category('Search'));
         await waitFor(() => category('Search').dataset.active === '1', 'Search category');
         const search = document.querySelector('.pe-search input');
-        for (const [term, key] of [['Watermark', 'watermark'], ['镜头视野', 'viewFov'], ['渲染距离', 'renderDistance'], ['Render Distance', 'renderDistance'], ['自定义皮肤', 'customSkin'], ['刀光', 'bladeSlash'], ['人物高亮', 'playerHighlight'], ['目标信息', 'targetHud'], ['TargetHUD', 'targetHud'], ['菜单缩放', 'guiScale'], ['功能列表', 'arraylist'], ['中文界面', 'chinese'], ['开枪无抖动', 'noFireShake'], ['Target Assist', 'aimAssist'], ['辅助瞄准', 'aimAssist'], ['淘汰信息进聊天栏', 'raidFeedToChat'], ['Kill Feed to Chat', 'raidFeedToChat']]) {
+        for (const [term, key] of [['Watermark', 'watermark'], ['镜头视野', 'viewFov'], ['渲染距离', 'renderDistance'], ['Render Distance', 'renderDistance'], ['性能优化', 'performanceBoost'], ['Performance Boost', 'performanceBoost'], ['自定义皮肤', 'customSkin'], ['刀光', 'bladeSlash'], ['人物高亮', 'playerHighlight'], ['目标信息', 'targetHud'], ['TargetHUD', 'targetHud'], ['菜单缩放', 'guiScale'], ['功能列表', 'arraylist'], ['中文界面', 'chinese'], ['开枪无抖动', 'noFireShake'], ['Target Assist', 'aimAssist'], ['辅助瞄准', 'aimAssist'], ['淘汰信息进聊天栏', 'raidFeedToChat'], ['Kill Feed to Chat', 'raidFeedToChat']]) {
           search.value = term; search.dispatchEvent(new Event('input', { bubbles: true }));
           assert(JSON.stringify(visibleCards()) === JSON.stringify([key]), term + ' search mismatch');
         }

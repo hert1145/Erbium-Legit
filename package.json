@@ -7,8 +7,9 @@
   "scripts": {
     "build": "node build.mjs",
     "check": "node --check dist/Erbium-Legit.user.js",
-    "test": "npm run check && npm run test:ui && npm run test:skin && npm run test:slash && npm run test:highlight && npm run test:targethud && npm run test:noshake && npm run test:aimassist && npm run test:renderdist && npm run test:raidfeed && npm run test:fov && npm run test:i18n",
+    "test": "npm run check && npm run test:ui && npm run test:skin && npm run test:slash && npm run test:highlight && npm run test:targethud && npm run test:noshake && npm run test:aimassist && npm run test:renderdist && npm run test:perfboost && npm run test:raidfeed && npm run test:fov && npm run test:i18n",
     "test:aimassist": "node tests/aim_assist_test.mjs",
+    "test:perfboost": "node tests/performance_boost_test.mjs",
     "test:raidfeed": "node tests/raid_feed_chat_test.mjs",
     "test:renderdist": "node tests/render_distance_test.mjs",
     "test:highlight": "node tests/player_highlight_test.mjs",

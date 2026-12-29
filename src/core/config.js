@@ -1,6 +1,6 @@
   const KEY = 'pe_assist_cfg_v1';
   const CONFIG_ALLOWED_KEYS = new Set([
-    'watermark', 'arraylist', 'performance', 'viewFov', 'renderDistance', 'customSkin', 'customSkinSlim',
+    'watermark', 'arraylist', 'performance', 'performanceBoost', 'viewFov', 'renderDistance', 'customSkin', 'customSkinSlim',
     'bladeSlash', 'bladeSlashColor', 'playerHighlight', 'playerHighlightPlayerColor', 'playerHighlightTeammateColor', 'playerHighlightBotColor',
     'playerHighlightExcludeSelf', 'playerHighlightGlow', 'noFireShake',
     'aimAssist', 'raidFeedToChat',
@@ -11,7 +11,7 @@
     'hudWatermarkX', 'hudWatermarkY', 'hudArrayX', 'hudArrayY', 'hudTargetX', 'hudTargetY', 'hudNotificationsX', 'hudNotificationsY', 'hudSnapping',
   ]);
   const CONFIG_BIND_KEYS = new Set([
-    'watermark', 'arraylist', 'performance', 'customSkin', 'bladeSlash', 'playerHighlight', 'noFireShake', 'aimAssist', 'raidFeedToChat', 'targetHud', 'chinese', 'panel',
+    'watermark', 'arraylist', 'performance', 'performanceBoost', 'customSkin', 'bladeSlash', 'playerHighlight', 'noFireShake', 'aimAssist', 'raidFeedToChat', 'targetHud', 'chinese', 'panel',
   ]);
   const savedCfg = readCfg() || {};
   const savedCfgKeys = savedCfg && typeof savedCfg === 'object' && !Array.isArray(savedCfg) ? savedCfg : {};
@@ -21,6 +21,7 @@
     watermark: true,
     arraylist: true,
     performance: false,
+    performanceBoost: false,
     viewFov: 0,
     renderDistance: 0,
     customSkin: false,
@@ -44,6 +45,7 @@
     if (!CONFIG_ALLOWED_KEYS.has(key)) { cfgWasPruned = true; continue; }
     cfg[key] = value;
   }
+  if (typeof cfg.performanceBoost !== 'boolean') cfg.performanceBoost = false;
   if (typeof cfg.viewFov !== 'number' || !Number.isFinite(cfg.viewFov)) cfg.viewFov = 0;
   cfg.viewFov = Math.max(0, Math.min(140, Math.round(cfg.viewFov)));
   if (typeof cfg.renderDistance !== 'number' || !Number.isFinite(cfg.renderDistance)) cfg.renderDistance = 0;

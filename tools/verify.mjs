@@ -17,6 +17,7 @@ const FORMAL_TESTS = [
   ['no-fire-shake', 'tests/no_fire_shake_test.mjs'],
   ['aim-assist', 'tests/aim_assist_test.mjs'],
   ['render-distance', 'tests/render_distance_test.mjs'],
+  ['performance-boost', 'tests/performance_boost_test.mjs'],
   ['raid-feed', 'tests/raid_feed_chat_test.mjs'],
   ['fov', 'tests/fov_test.mjs'],
   ['localization', 'tests/localization_test.mjs'],

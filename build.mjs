@@ -24,6 +24,7 @@ const PARTS = [
   'src/ui/raidfeed.js',
   'src/render/fov.js',
   'src/render/renderdistance.js',
+  'src/render/performance.js',
   'src/render/customskin.js',
   'src/render/bladeslash.js',
   'src/render/playerhighlight.js',

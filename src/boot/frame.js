@@ -20,6 +20,7 @@
     } catch (error) {  }
     try { applyViewFov(); } catch (error) {  }
     try { applyRenderDistance(); } catch (error) {  }
+    try { applyPerformanceBoost(); } catch (error) {  }
     try { updateCustomSkin(); } catch (error) {  }
     try { updateBladeSlash(now); } catch (error) {  }
     try { updatePlayerHighlight(now); } catch (error) {  }
