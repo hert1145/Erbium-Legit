@@ -26,6 +26,7 @@
     try { updateTargetHud(now); } catch (error) {  }
     try { updateNoFireShake(); } catch (error) {  }
     try { updateAimAssist(); } catch (error) {  }
+    try { updateRaidFeedToChat(); } catch (error) {  }
     updateHudLayout();
   }
 

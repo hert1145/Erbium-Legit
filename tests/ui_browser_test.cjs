@@ -89,7 +89,7 @@ function expose() {
     applyCustomSkinData, clearCustomSkin, resolveCustomSkinTexture, resolveCustomSkinModel,
     resolveCustomSkinArm, installCustomSkinHooks, updateBladeSlash,
     resolvePlayerHighlightTexture, updatePlayerHighlight, updateNoFireShake,
-    updateAimAssist, updateTargetHud, clearTargetHud, targetHudFormatHealth,
+    updateAimAssist, updateRaidFeedToChat, updateTargetHud, clearTargetHud, targetHudFormatHealth,
   };
 }
 
@@ -211,6 +211,7 @@ async function run() {
       customSkin: ['Custom Skin', '自定义皮肤'], bladeSlash: ['Hand Outline', '刀光'],
       playerHighlight: ['Player Highlight', '人物高亮'], targetHud: ['TargetHUD', '目标信息'],
       noFireShake: ['No Fire Shake', '开枪无抖动'], aimAssist: ['Target Assist', '辅助瞄准'],
+      raidFeedToChat: ['Kill Feed to Chat', '淘汰信息进聊天栏'],
       guiScale: ['GUI Scale', '菜单缩放'], chinese: ['Chinese', '中文界面'], binds: ['Key Bindings', '按键绑定'],
     };
     const result = await pageCdp.evaluate(`(async () => {
@@ -750,8 +751,8 @@ async function run() {
 
       click(category('Misc'));
       await waitFor(() => category('Misc').dataset.active === '1' && card('watermark').hidden && !card('guiScale').hidden, 'Misc category');
-      await check('Misc exposes GUI Scale and Chinese without removed modules', async () => {
-        assert(JSON.stringify(visibleCards()) === JSON.stringify(['guiScale', 'chinese']), 'Misc modules mismatch');
+      await check('Misc exposes GUI Scale, Chinese and Kill Feed to Chat without removed modules', async () => {
+        assert(JSON.stringify(visibleCards()) === JSON.stringify(['guiScale', 'chinese', 'raidFeedToChat']), 'Misc modules mismatch');
         const chineseToggle = card('chinese').querySelector('.pe-mod-head');
         click(chineseToggle);
         assert(uiBrowserTest.cfg.chinese === true && document.querySelector('#pe-hud').lang === 'zh-CN', 'Chinese toggle did not switch language');
@@ -760,11 +761,43 @@ async function run() {
         assert(uiBrowserTest.cfg.chinese === false && document.querySelector('#pe-hud').lang === 'en', 'Chinese toggle did not restore English');
       });
 
+      await check('Kill Feed to Chat mirrors new raid feed entries into the chat bar', async () => {
+        const feedCard = card('raidFeedToChat');
+        const head = feedCard.querySelector('.pe-mod-head');
+        click(head);
+        assert(uiBrowserTest.cfg.raidFeedToChat === true && feedCard.dataset.on === '1', 'kill feed to chat did not enable');
+        assert(JSON.parse(localStorage.getItem('pe_assist_cfg_v1')).raidFeedToChat === true, 'kill feed to chat was not persisted');
+        const oldGame = window.game, oldXZE = window.XZE;
+        const messages = [];
+        const feed = [];
+        window.game = { ui: { message(text, color) { messages.push([text, color]); } } };
+        window.XZE = { R: { feed } };
+        try {
+          uiBrowserTest.updateRaidFeedToChat();
+          feed.push({ t: 1, s: '你击倒了 守卫 · 爆头' });
+          feed.push({ t: 2, s: 'A 击倒了 B' });
+          uiBrowserTest.updateRaidFeedToChat();
+          assert(JSON.stringify(messages) === JSON.stringify([['你击倒了 守卫 · 爆头', '#F2EFE9'], ['A 击倒了 B', '#F2EFE9']]), 'raid feed messages were not copied to chat');
+          uiBrowserTest.updateRaidFeedToChat();
+          assert(messages.length === 2, 'raid feed messages must not duplicate');
+          click(head);
+          assert(uiBrowserTest.cfg.raidFeedToChat === false && feedCard.dataset.on === '0', 'kill feed to chat did not disable');
+          feed.push({ t: 3, s: '关闭后的消息' });
+          uiBrowserTest.updateRaidFeedToChat();
+          assert(messages.length === 2, 'disabled kill feed to chat must not write to chat');
+        } finally {
+          window.game = oldGame;
+          window.XZE = oldXZE;
+          uiBrowserTest.cfg.raidFeedToChat = false;
+          if (feedCard.dataset.on === '1') click(head);
+        }
+      });
+
       await check('Chinese and English searches find retained cards', async () => {
         click(category('Search'));
         await waitFor(() => category('Search').dataset.active === '1', 'Search category');
         const search = document.querySelector('.pe-search input');
-        for (const [term, key] of [['Watermark', 'watermark'], ['镜头视野', 'viewFov'], ['渲染距离', 'renderDistance'], ['Render Distance', 'renderDistance'], ['自定义皮肤', 'customSkin'], ['刀光', 'bladeSlash'], ['人物高亮', 'playerHighlight'], ['目标信息', 'targetHud'], ['TargetHUD', 'targetHud'], ['菜单缩放', 'guiScale'], ['功能列表', 'arraylist'], ['中文界面', 'chinese'], ['开枪无抖动', 'noFireShake'], ['Target Assist', 'aimAssist'], ['辅助瞄准', 'aimAssist']]) {
+        for (const [term, key] of [['Watermark', 'watermark'], ['镜头视野', 'viewFov'], ['渲染距离', 'renderDistance'], ['Render Distance', 'renderDistance'], ['自定义皮肤', 'customSkin'], ['刀光', 'bladeSlash'], ['人物高亮', 'playerHighlight'], ['目标信息', 'targetHud'], ['TargetHUD', 'targetHud'], ['菜单缩放', 'guiScale'], ['功能列表', 'arraylist'], ['中文界面', 'chinese'], ['开枪无抖动', 'noFireShake'], ['Target Assist', 'aimAssist'], ['辅助瞄准', 'aimAssist'], ['淘汰信息进聊天栏', 'raidFeedToChat'], ['Kill Feed to Chat', 'raidFeedToChat']]) {
           search.value = term; search.dispatchEvent(new Event('input', { bubbles: true }));
           assert(JSON.stringify(visibleCards()) === JSON.stringify([key]), term + ' search mismatch');
         }

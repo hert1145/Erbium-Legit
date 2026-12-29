@@ -27,6 +27,7 @@ Erbium-Legit 是面向 Bilibili Potato Epic 的拆分源码用户脚本工程，
 
 - **GUI Scale / 菜单缩放**：调整 ClickGUI 面板缩放。
 - **Chinese / 中文界面**：中英文名称、说明与界面文案同步切换。
+- **Kill Feed to Chat / 淘汰信息进聊天栏**：将搜打撤模式中新出现的淘汰与状态信息同步显示到游戏聊天栏。
 - **Binds / 按键绑定**：为模块设置、录制或清除快捷键。
 
 ### 界面框架
@@ -54,8 +55,8 @@ npm run check
 ```text
 built   dist/Erbium-Legit.user.js
 version 0.1.1
-size    846912
-sha256  DAFE4EDADBE8CDE84DCA2E435F5E5A8E96EB77768A13A5EF56E83306ED8B744A
+size    848799
+sha256  3206C247662153C92B543D3B3E61EB8D56170BD11D898DA19AF472EB701CA101
 ```
 
 构建是纯拼接：`build.mjs` 按 `PARTS` 顺序读取 `src/` 片段，替换字体与版本占位符后写出，不做压缩或转译。请修改 `src/`、`assets/` 与构建配置，不要直接修改 `dist/` 产物。
@@ -72,6 +73,7 @@ npm run test:targethud   # 目标信息
 npm run test:noshake     # 开枪无抖动
 npm run test:aimassist   # 辅助瞄准
 npm run test:renderdist  # 渲染距离覆盖与恢复
+npm run test:raidfeed    # 搜打撤淘汰信息进入聊天栏
 npm run test:fov         # 镜头视野
 npm run test:i18n        # 中英文案与词典
 npm run test:ui:browser  # 离线浏览器界面测试
@@ -94,7 +96,7 @@ src/
   main.js               入口与站点检查
   core/                 配置、运行时与字体
   data/                 模块目录、中英文案、主题与默认配置
-  ui/                   ClickGUI、HUD、对话框、配置与国际化
+  ui/                   ClickGUI、HUD、淘汰信息转聊天、对话框、配置与国际化
   render/               View FOV、渲染距离、自定义皮肤、刀光、人物高亮、TargetHUD、开枪无抖动
   legit/                辅助瞄准输入阻尼
   boot/                 主循环、按键与启动初始化

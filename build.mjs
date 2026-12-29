@@ -21,6 +21,7 @@ const PARTS = [
   'src/ui/dialogs.js',
   'src/ui/panel.js',
   'src/ui/hud.js',
+  'src/ui/raidfeed.js',
   'src/render/fov.js',
   'src/render/renderdistance.js',
   'src/render/customskin.js',

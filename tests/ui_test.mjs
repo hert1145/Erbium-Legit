@@ -63,7 +63,7 @@ check('defaults contain only the retained interface settings', () => {
     bladeSlash: false, bladeSlashColor: '#FFFFFF',
     playerHighlight: false, playerHighlightPlayerColor: '#FFFFFF', playerHighlightTeammateColor: '#55FF55', playerHighlightBotColor: '#FFFFFF',
     playerHighlightExcludeSelf: false, playerHighlightGlow: false,
-    targetHud: false, noFireShake: false, aimAssist: false, guiScale: 1, panel: true,
+    targetHud: false, noFireShake: false, aimAssist: false, raidFeedToChat: false, guiScale: 1, panel: true,
     theme: 'BLEND', chinese: false, configAutoSave: true, notifications: true,
     notificationDuration: 3000, notificationPosition: 'Rise',
     arrayBackground: true, arraySidebar: true, arrayGlow: true, arrayShadow: true,
@@ -82,7 +82,7 @@ check('defaults contain only the retained interface settings', () => {
     assert.equal(api.CONFIG_ALLOWED_KEYS.has(key), false, 'whitelist excludes ' + key);
     assert.equal(api.CONFIG_BIND_KEYS.has(key), false, 'bind whitelist excludes ' + key);
   }
-  assert.deepEqual([...api.CONFIG_BIND_KEYS].sort(), ['aimAssist', 'arraylist', 'bladeSlash', 'chinese', 'customSkin', 'noFireShake', 'panel', 'performance', 'playerHighlight', 'targetHud', 'watermark']);
+  assert.deepEqual([...api.CONFIG_BIND_KEYS].sort(), ['aimAssist', 'arraylist', 'bladeSlash', 'chinese', 'customSkin', 'noFireShake', 'panel', 'performance', 'playerHighlight', 'raidFeedToChat', 'targetHud', 'watermark']);
   assert.equal(api.CONFIG_ENUMS.legitAimMode, undefined);
   assert.equal(api.CONFIG_ENUMS.flyMode, undefined);
   assert.deepEqual(plain(api.CONFIG_ENUMS.customSkinSlim), ['Classic', 'Slim']);
@@ -91,7 +91,7 @@ check('defaults contain only the retained interface settings', () => {
     'watermark', 'arraylist', 'performance', 'viewFov', 'renderDistance', 'customSkin', 'customSkinSlim',
     'customSkinFile', 'customSkinClear', 'bladeSlash', 'bladeSlashColor', 'playerHighlight',
     'playerHighlightPlayerColor', 'playerHighlightTeammateColor', 'playerHighlightBotColor',
-    'playerHighlightExcludeSelf', 'playerHighlightGlow', 'targetHud', 'noFireShake', 'aimAssist', 'guiScale', 'chinese', 'binds',
+    'playerHighlightExcludeSelf', 'playerHighlightGlow', 'targetHud', 'noFireShake', 'aimAssist', 'guiScale', 'chinese', 'raidFeedToChat', 'binds',
   ]);
   assert.deepEqual(plain(api.MODULE_GROUPS), {
     customSkin: ['customSkinSlim', 'customSkinFile', 'customSkinClear'],
@@ -99,7 +99,7 @@ check('defaults contain only the retained interface settings', () => {
     playerHighlight: ['playerHighlightPlayerColor', 'playerHighlightTeammateColor', 'playerHighlightBotColor', 'playerHighlightExcludeSelf', 'playerHighlightGlow'],
   });
   assert.deepEqual(plain(api.moduleEntries().map(item => item.key)),
-    ['watermark', 'arraylist', 'performance', 'customSkin', 'bladeSlash', 'playerHighlight', 'targetHud', 'noFireShake', 'aimAssist', 'chinese', 'panel']);
+    ['watermark', 'arraylist', 'performance', 'customSkin', 'bladeSlash', 'playerHighlight', 'targetHud', 'noFireShake', 'aimAssist', 'chinese', 'raidFeedToChat', 'panel']);
   assert.deepEqual(plain(api.GUI_ITEMS.filter(item => item.cat === 'Legit').map(item => item.key)), ['aimAssist']);
 });
 
@@ -136,6 +136,7 @@ check('retained UI items have matching bilingual metadata without removed featur
   assert.equal(api.translate('No Fire Shake', true), '开枪无抖动');
   assert.equal(api.translate('Target Assist', true), '辅助瞄准');
   assert.equal(api.translate('Render Distance', true), '渲染距离');
+  assert.equal(api.translate('Kill Feed to Chat', true), '淘汰信息进聊天栏');
   assert.equal(api.translate('Target', true), '目标');
   assert.equal(api.translate('Preview', true), '预览');
   assert.equal(api.translate('Target information', true), '当前目标信息');
@@ -179,13 +180,15 @@ check('range metadata and normalization cover View FOV and GUI Scale', () => {
   assert.throws(() => api.normalizeSettings({ noFireShake: 'yes' }), /Invalid noFireShake/);
   assert.deepEqual(plain(api.normalizeSettings({ aimAssist: true })), { aimAssist: true });
   assert.throws(() => api.normalizeSettings({ aimAssist: 'yes' }), /Invalid aimAssist/);
+  assert.deepEqual(plain(api.normalizeSettings({ raidFeedToChat: true })), { raidFeedToChat: true });
+  assert.throws(() => api.normalizeSettings({ raidFeedToChat: 'yes' }), /Invalid raidFeedToChat/);
 });
 
 check('startup repairs invalid fields and prunes removed Legit and cheat settings and bindings', () => {
   const { api, storage } = createHarness({
     viewFov: 'bad', renderDistance: 'bad', customSkin: 'yes', customSkinSlim: 'Wide', bladeSlash: 'yes', bladeSlashColor: 'red',
     playerHighlight: 'yes', playerHighlightPlayerColor: 'red', playerHighlightTeammateColor: 'blue', playerHighlightBotColor: 123,
-    playerHighlightExcludeSelf: 'yes', playerHighlightGlow: 'yes', targetHud: 'yes', noFireShake: 'yes', aimAssist: 'yes',
+    playerHighlightExcludeSelf: 'yes', playerHighlightGlow: 'yes', targetHud: 'yes', noFireShake: 'yes', aimAssist: 'yes', raidFeedToChat: 'yes',
     guiScale: 99, chinese: 'yes', notifications: false,
     ...Object.fromEntries(removedKeys.map((key, index) => [key, index % 2 === 0])),
     keys: { arraylist: 'KeyA', customSkin: 'KeyK', bladeSlash: 'KeyS', playerHighlight: 'KeyH', targetHud: 'KeyT', legitAim: 'KeyL', aim: 'KeyX', thirdPerson: 'KeyU', panel: 'Numpad9' },
@@ -205,6 +208,7 @@ check('startup repairs invalid fields and prunes removed Legit and cheat setting
   assert.equal(api.cfg.targetHud, false);
   assert.equal(api.cfg.noFireShake, false);
   assert.equal(api.cfg.aimAssist, false);
+  assert.equal(api.cfg.raidFeedToChat, false);
   assert.equal(api.cfg.guiScale, 99);
   assert.equal(api.cfg.chinese, false);
   assert.equal(api.cfg.notifications, false);
@@ -240,7 +244,7 @@ check('removed Legit enum and profile fields cannot be imported', () => {
 check('UI module bindings save, reject conflicts and clear, and removed bindings are rejected', () => {
   const { api, storage } = createHarness();
   assert.throws(() => api.setModuleBinding('legitAim', 'KeyL'), /Unknown module/);
-  const bindings = { aimAssist: 'KeyJ', watermark: 'KeyW', arraylist: 'KeyA', performance: 'KeyP', customSkin: 'KeyK', bladeSlash: 'KeyS', playerHighlight: 'KeyH', targetHud: 'KeyT', noFireShake: 'KeyN', chinese: 'KeyC', panel: 'Numpad9' };
+  const bindings = { aimAssist: 'KeyJ', raidFeedToChat: 'KeyI', watermark: 'KeyW', arraylist: 'KeyA', performance: 'KeyP', customSkin: 'KeyK', bladeSlash: 'KeyS', playerHighlight: 'KeyH', targetHud: 'KeyT', noFireShake: 'KeyN', chinese: 'KeyC', panel: 'Numpad9' };
   for (const [key, value] of Object.entries(bindings)) api.setModuleBinding(key, value);
   assert.throws(() => api.setModuleBinding('chinese', 'KeyW'), /Already bound/);
   assert.throws(() => api.setModuleBinding('watermark', 'F8'), /F8 is reserved/);
@@ -263,7 +267,7 @@ check('interface settings persist through save, startup, snapshots and profile i
     bladeSlash: true, bladeSlashColor: '#FFAA33', playerHighlight: true,
     playerHighlightPlayerColor: '#11AAFF', playerHighlightTeammateColor: '#22CC88', playerHighlightBotColor: '#FF2255',
     playerHighlightExcludeSelf: true, playerHighlightGlow: true,
-    targetHud: true, noFireShake: true, aimAssist: true, guiScale: 1.5,
+    targetHud: true, noFireShake: true, aimAssist: true, raidFeedToChat: true, guiScale: 1.5,
     theme: 'AQUA', chinese: true, configAutoSave: false, notifications: false,
     notificationDuration: 1500, notificationPosition: 'Bottom right',
     arrayBackground: false, arraySidebar: false, arrayGlow: false, arrayShadow: false,
@@ -271,7 +275,7 @@ check('interface settings persist through save, startup, snapshots and profile i
     hudWatermarkX: 0.2, hudWatermarkY: 0.8, hudArrayX: 0.4, hudArrayY: 0.6,
     hudTargetX: 0.3, hudTargetY: 0.7, hudNotificationsX: 0.1, hudNotificationsY: 0.9, hudSnapping: false,
   };
-  for (const [index, key] of ['aimAssist', 'watermark', 'arraylist', 'performance', 'customSkin', 'bladeSlash', 'playerHighlight', 'targetHud', 'noFireShake', 'chinese'].entries()) api.setModuleBinding(key, 'Key' + 'JWAPKSHTCN'[index]);
+  for (const [index, key] of ['aimAssist', 'watermark', 'arraylist', 'performance', 'customSkin', 'bladeSlash', 'playerHighlight', 'targetHud', 'noFireShake', 'chinese', 'raidFeedToChat'].entries()) api.setModuleBinding(key, 'Key' + 'JWAPKSHTCNR'[index]);
   api.applySettings(changed);
   assert.equal(api.save(), true);
   const saved = JSON.parse(storage.getItem(api.KEY));
