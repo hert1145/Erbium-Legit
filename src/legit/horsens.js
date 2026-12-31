@@ -1,7 +1,7 @@
   function horizontalSensitivityValue() {
     const value = Number(cfg.horizontalSensitivity);
     if (!Number.isFinite(value)) return 1;
-    return Math.round(Math.max(0.1, Math.min(2, value)) * 100) / 100;
+    return Math.round(Math.max(0, Math.min(100, value))) / 100;
   }
 
   function horizontalSensitivitySens() {

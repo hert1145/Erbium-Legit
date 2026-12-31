@@ -807,9 +807,9 @@ async function run() {
         const sens = { turn(game, source, dx, dy, invertX, invertY) { calls.push([dx, dy, source, invertX, invertY]); return 'turned'; } };
         window.Sens = sens;
         try {
-          input.value = '0.5'; input.dispatchEvent(new Event('change', { bubbles: true }));
-          assert(uiBrowserTest.cfg.horizontalSensitivity === 0.5, 'horizontal sensitivity did not update');
-          assert(JSON.parse(localStorage.getItem('pe_assist_cfg_v1')).horizontalSensitivity === 0.5, 'horizontal sensitivity was not persisted');
+          input.value = '50'; input.dispatchEvent(new Event('change', { bubbles: true }));
+          assert(uiBrowserTest.cfg.horizontalSensitivity === 50, 'horizontal sensitivity did not update');
+          assert(JSON.parse(localStorage.getItem('pe_assist_cfg_v1')).horizontalSensitivity === 50, 'horizontal sensitivity was not persisted');
           uiBrowserTest.updateHorizontalSensitivity();
           const result = sens.turn({}, 'mouse', 100, 40, false, true);
           assert(result === 'turned', 'Sens.turn return value changed');
@@ -817,7 +817,7 @@ async function run() {
           assert(calls[0][2] === 'mouse' && calls[0][3] === false && calls[0][4] === true, 'Sens.turn arguments changed');
         } finally {
           window.Sens = oldSens;
-          uiBrowserTest.cfg.horizontalSensitivity = 1;
+          uiBrowserTest.cfg.horizontalSensitivity = 100;
         }
       });
 

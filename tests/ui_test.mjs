@@ -57,7 +57,7 @@ function check(name, run) {
 check('defaults contain only the retained interface settings', () => {
   const { api } = createHarness();
   const defaults = {
-    watermark: true, arraylist: true, performance: false, performanceBoost: false, horizontalSensitivity: 1, viewFov: 0, renderDistance: 0,
+    watermark: true, arraylist: true, performance: false, performanceBoost: false, horizontalSensitivity: 100, viewFov: 0, renderDistance: 0,
     customSkin: false, customSkinSlim: 'Classic',
     bladeSlash: false, bladeSlashColor: '#FFFFFF',
     playerHighlight: false, playerHighlightPlayerColor: '#FFFFFF', playerHighlightTeammateColor: '#55FF55', playerHighlightBotColor: '#FFFFFF',
@@ -157,9 +157,9 @@ check('range metadata and normalization cover View FOV and GUI Scale', () => {
   assert.equal(api.normalizeSettings({ renderDistance: 12 }).renderDistance, 12);
   assert.equal(api.normalizeSettings({ renderDistance: -1 }).renderDistance, 0);
   assert.equal(api.normalizeSettings({ renderDistance: 99 }).renderDistance, 16);
-  assert.equal(api.normalizeSettings({ horizontalSensitivity: 0.5 }).horizontalSensitivity, 0.5);
-  assert.equal(api.normalizeSettings({ horizontalSensitivity: -1 }).horizontalSensitivity, 0.1);
-  assert.equal(api.normalizeSettings({ horizontalSensitivity: 99 }).horizontalSensitivity, 2);
+  assert.equal(api.normalizeSettings({ horizontalSensitivity: 50 }).horizontalSensitivity, 50);
+  assert.equal(api.normalizeSettings({ horizontalSensitivity: -1 }).horizontalSensitivity, 0);
+  assert.equal(api.normalizeSettings({ horizontalSensitivity: 150 }).horizontalSensitivity, 100);
   assert.throws(() => api.normalizeSettings({ viewFov: '95' }), /Invalid viewFov/);
   assert.throws(() => api.normalizeSettings({ renderDistance: '12' }), /Invalid renderDistance/);
   assert.throws(() => api.normalizeSettings({ horizontalSensitivity: '1' }), /Invalid horizontalSensitivity/);
@@ -203,7 +203,7 @@ check('startup repairs invalid fields and prunes removed Legit and cheat setting
   assert.equal(api.cfg.viewFov, 0);
   assert.equal(api.cfg.renderDistance, 0);
   assert.equal(api.cfg.performanceBoost, false);
-  assert.equal(api.cfg.horizontalSensitivity, 1);
+  assert.equal(api.cfg.horizontalSensitivity, 100);
   assert.equal(api.cfg.customSkin, false);
   assert.equal(api.cfg.customSkinSlim, 'Classic');
   assert.equal(api.cfg.bladeSlash, false);
@@ -235,8 +235,8 @@ check('startup repairs invalid fields and prunes removed Legit and cheat setting
   assert.equal(createHarness({ renderDistance: 12 }).api.cfg.renderDistance, 12);
   assert.equal(createHarness({ renderDistance: 99 }).api.cfg.renderDistance, 16);
   assert.equal(createHarness({ renderDistance: '12' }).api.cfg.renderDistance, 0);
-  assert.equal(createHarness({ horizontalSensitivity: 0.5 }).api.cfg.horizontalSensitivity, 0.5);
-  assert.equal(createHarness({ horizontalSensitivity: 9 }).api.cfg.horizontalSensitivity, 2);
+  assert.equal(createHarness({ horizontalSensitivity: 0 }).api.cfg.horizontalSensitivity, 0);
+  assert.equal(createHarness({ horizontalSensitivity: 9 }).api.cfg.horizontalSensitivity, 9);
   assert.equal(createHarness({}, '{broken json').api.cfg.viewFov, 0);
   assert.throws(() => createHarness().api.normalizeSettings({ nospread: true, noRecoil: true, aim: true, legitAim: true }), /No recognized settings/);
   assert.throws(() => createHarness().api.applySettings({ espPlayers: true }), /No recognized settings/);
@@ -274,7 +274,7 @@ check('UI module bindings save, reject conflicts and clear, and removed bindings
 check('interface settings persist through save, startup, snapshots and profile import/export', () => {
   const { api, storage } = createHarness();
   const changed = {
-    watermark: false, arraylist: false, performance: true, performanceBoost: true, horizontalSensitivity: 0.75, viewFov: 95, renderDistance: 10, customSkin: true, customSkinSlim: 'Slim',
+    watermark: false, arraylist: false, performance: true, performanceBoost: true, horizontalSensitivity: 75, viewFov: 95, renderDistance: 10, customSkin: true, customSkinSlim: 'Slim',
     bladeSlash: true, bladeSlashColor: '#FFAA33', playerHighlight: true,
     playerHighlightPlayerColor: '#11AAFF', playerHighlightTeammateColor: '#22CC88', playerHighlightBotColor: '#FF2255',
     playerHighlightExcludeSelf: true, playerHighlightGlow: true,

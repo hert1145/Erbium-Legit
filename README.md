@@ -27,7 +27,7 @@ Erbium-Legit 是面向 Bilibili Potato Epic 的拆分源码用户脚本工程，
 ### Misc / 杂项
 
 - **GUI Scale / 菜单缩放**：调整 ClickGUI 面板缩放。
-- **Horizontal Sensitivity / 水平灵敏度**：调整水平转向速度倍率（0.10–2.00），只影响水平移动，不改变垂直灵敏度；1.00 为游戏默认。
+- **Horizontal Sensitivity / 水平灵敏度**：按 0–100 调整水平转向速度百分比，只影响水平移动，不改变垂直灵敏度；100 为游戏默认。
 - **Chinese / 中文界面**：中英文名称、说明与界面文案同步切换。
 - **Kill Feed to Chat / 淘汰信息进聊天栏**：将搜打撤模式中新出现的淘汰与状态信息同步显示到游戏聊天栏。
 - **Binds / 按键绑定**：为模块设置、录制或清除快捷键。
@@ -57,8 +57,8 @@ npm run check
 ```text
 built   dist/Erbium-Legit.user.js
 version 0.1.1
-size    855243
-sha256  B8B0410DE5D3355E3293FA5EC25397D955F3DBAF837690F829AEBA9FC88A0693
+size    855259
+sha256  9A28EE290B6D5228BF5358AC5A93F162BDD11EE5938ABF5176A4D3E5EDEA287E
 ```
 
 构建是纯拼接：`build.mjs` 按 `PARTS` 顺序读取 `src/` 片段，替换字体与版本占位符后写出，不做压缩或转译。请修改 `src/`、`assets/` 与构建配置，不要直接修改 `dist/` 产物。

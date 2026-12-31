@@ -18,7 +18,7 @@ function createHarness(extraSource = '') {
     console,
     document: { hidden: false },
     performance: { now: () => 1000 },
-    cfg: { horizontalSensitivity: 1, aimAssist: false },
+    cfg: { horizontalSensitivity: 100, aimAssist: false },
     window: { game: null, Sens: sens },
   };
   vm.runInContext(source + extraSource + `
@@ -46,7 +46,7 @@ function check(name, run) {
   console.log('PASS ' + name);
 }
 
-check('default 1.00 leaves horizontal and vertical input unchanged and installs once', () => {
+check('default 100 leaves horizontal and vertical input unchanged and installs once', () => {
   const h = createHarness();
   const original = h.sens.turn;
   h.api.updateHorizontalSensitivity();
@@ -64,7 +64,7 @@ check('default 1.00 leaves horizontal and vertical input unchanged and installs 
 check('changes only horizontal input across mouse, touch and pad sources', () => {
   const h = createHarness();
   h.api.updateHorizontalSensitivity();
-  h.context.cfg.horizontalSensitivity = 0.5;
+  h.context.cfg.horizontalSensitivity = 50;
   for (const source of ['mouse', 'touch', 'pad']) {
     h.sens.turn({}, source, 100, 40, true, false);
     const call = h.calls.at(-1);
@@ -74,21 +74,23 @@ check('changes only horizontal input across mouse, touch and pad sources', () =>
     assert.equal(call[4], true);
     assert.equal(call[5], false);
   }
-  h.context.cfg.horizontalSensitivity = 1.5;
+  h.context.cfg.horizontalSensitivity = 75;
   h.sens.turn({}, 'mouse', 100, 40, false, false);
-  assert.equal(h.calls.at(-1)[2], 150);
+  assert.equal(h.calls.at(-1)[2], 75);
   assert.equal(h.calls.at(-1)[3], 40);
 });
 
-check('values are clamped to 0.10..2.00 and invalid values fall back to 1.00', () => {
+check('values are clamped to 0..100 percent and invalid values fall back to 100', () => {
   const h = createHarness();
-  h.context.cfg.horizontalSensitivity = 0.01;
-  assert.equal(h.api.horizontalSensitivityValue(), 0.1);
-  h.context.cfg.horizontalSensitivity = 5;
-  assert.equal(h.api.horizontalSensitivityValue(), 2);
+  h.context.cfg.horizontalSensitivity = -5;
+  assert.equal(h.api.horizontalSensitivityValue(), 0);
+  h.context.cfg.horizontalSensitivity = 500;
+  assert.equal(h.api.horizontalSensitivityValue(), 1);
+  h.context.cfg.horizontalSensitivity = 0;
+  assert.equal(h.api.horizontalSensitivityValue(), 0);
   h.context.cfg.horizontalSensitivity = 'bad';
   assert.equal(h.api.horizontalSensitivityValue(), 1);
-  h.context.cfg.horizontalSensitivity = 0.754;
+  h.context.cfg.horizontalSensitivity = 75.4;
   assert.equal(h.api.horizontalSensitivityValue(), 0.75);
 });
 
@@ -96,7 +98,7 @@ check('coexists with the aim damping hook without stacking or losing markers', (
   const h = createHarness(aimSource);
   const game = makeGame();
   h.context.window.game = game;
-  h.context.cfg.horizontalSensitivity = 0.5;
+  h.context.cfg.horizontalSensitivity = 50;
   h.context.cfg.aimAssist = true;
   h.api.updateHorizontalSensitivity();
   h.api.updateAimAssist();

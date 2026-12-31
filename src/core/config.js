@@ -23,7 +23,7 @@
     arraylist: true,
     performance: false,
     performanceBoost: false,
-    horizontalSensitivity: 1,
+    horizontalSensitivity: 100,
     viewFov: 0,
     renderDistance: 0,
     customSkin: false,
@@ -48,8 +48,8 @@
     cfg[key] = value;
   }
   if (typeof cfg.performanceBoost !== 'boolean') cfg.performanceBoost = false;
-  if (typeof cfg.horizontalSensitivity !== 'number' || !Number.isFinite(cfg.horizontalSensitivity)) cfg.horizontalSensitivity = 1;
-  cfg.horizontalSensitivity = Math.round(Math.max(0.1, Math.min(2, cfg.horizontalSensitivity)) * 100) / 100;
+  if (typeof cfg.horizontalSensitivity !== 'number' || !Number.isFinite(cfg.horizontalSensitivity)) cfg.horizontalSensitivity = 100;
+  cfg.horizontalSensitivity = Math.round(Math.max(0, Math.min(100, cfg.horizontalSensitivity)));
   if (typeof cfg.viewFov !== 'number' || !Number.isFinite(cfg.viewFov)) cfg.viewFov = 0;
   cfg.viewFov = Math.max(0, Math.min(140, Math.round(cfg.viewFov)));
   if (typeof cfg.renderDistance !== 'number' || !Number.isFinite(cfg.renderDistance)) cfg.renderDistance = 0;
