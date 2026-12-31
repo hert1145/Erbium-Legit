@@ -2,11 +2,12 @@
   const BLADE_OUTLINE_STRENGTH = 0.85;
   const BLADE_OUTLINE_GLOW_STRENGTH = 0.9;
   const BLADE_OUTLINE_VERTEX_SOURCE = '#version 300 es\nout vec2 v_uv;\nvoid main(){ vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); v_uv = p; gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }';
+  const BLADE_OUTLINE_FRAGMENT_SOURCE = '#version 300 es\nprecision highp float;\nuniform sampler2D u_mask;\nuniform sampler2D u_glowTex;\nuniform vec2 u_texel;\nuniform float u_radius;\nuniform vec3 u_color;\nuniform float u_opacity;\nuniform float u_glow;\nuniform float u_glowOpacity;\nin vec2 v_uv;\nout vec4 o;\nfloat maskAt(vec2 uv){ if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return 0.0; return texture(u_mask, uv).a; }\nvoid main(){\n  vec2 uv = gl_FragCoord.xy * u_texel;\n  float center = maskAt(uv);\n  float cover = 0.0;\n  for (int i = 0; i < 16; i++) {\n    float a = float(i) * 0.3926990817;\n    vec2 d = vec2(cos(a), sin(a)) * u_radius * u_texel;\n    cover = max(cover, maskAt(uv + d));\n    cover = max(cover, maskAt(uv + d * 0.5));\n  }\n  float alpha = clamp((cover - center) * 1.5, 0.0, 1.0) * u_opacity;\n  if (u_glow > 0.5) {\n    float halo = clamp((texture(u_glowTex, uv).a - center) * 2.0, 0.0, 1.0);\n    alpha = clamp(alpha + halo * u_glowOpacity, 0.0, 1.0);\n  }\n  if (alpha <= 0.001) discard;\n  o = vec4(u_color, alpha);\n}';
+  const BLADE_BLUR_FRAGMENT_SOURCE = '#version 300 es\nprecision highp float;\nuniform sampler2D u_tex;\nuniform vec2 u_uvScale;\nuniform vec2 u_step;\nout vec4 o;\nvoid main(){\n  vec2 uv = gl_FragCoord.xy * u_uvScale;\n  float sum = 0.0;\n  float total = 0.0;\n  for (int i = -10; i <= 10; i++) {\n    float fi = float(i);\n    float w = exp(-2.0 * (fi / 6.0) * (fi / 6.0));\n    sum += texture(u_tex, uv + u_step * fi).a * w;\n    total += w;\n  }\n  o = vec4(0.0, 0.0, 0.0, sum / total);\n}';
+  const BLADE_MASK_FRAGMENT_SOURCE = '#version 300 es\nprecision highp float;\nuniform sampler2D u_depth;\nuniform vec2 u_texel;\nuniform float u_threshold;\nout vec4 o;\nvoid main(){\n  float d = texture(u_depth, gl_FragCoord.xy * u_texel).r;\n  o = vec4(0.0, 0.0, 0.0, d < u_threshold ? 1.0 : 0.0);\n}';
   const bladeOutlineStates = typeof WeakMap === 'function' ? new WeakMap() : null;
   let bladeOutlineColorKey = '';
   let bladeOutlineColorValue = [1, 1, 1];
-  let bladeOutlineCapture = null;
-  let bladeOutlineReplaying = false;
 
   function bladeOutlineColor() {
     const raw = String(cfg.bladeSlashColor || '');
@@ -30,30 +31,8 @@
   }
 
   function bladeOutlineCtor(name) {
-    try { if (name === 'Renderer' && typeof Renderer !== 'undefined') return Renderer; } catch (error) { }
     try { if (name === 'Game' && typeof Game !== 'undefined') return Game; } catch (error) { }
     try { return window[name] || null; } catch (error) { return null; }
-  }
-
-  function bladeOutlineCopyMatrix(value) {
-    if (!value || typeof value.length !== 'number' || value.length < 16) return value;
-    return new Float32Array(value);
-  }
-
-  function bladeOutlineRecord(kind, renderer, original, args) {
-    const capture = bladeOutlineCapture;
-    if (!capture || bladeOutlineReplaying || capture.renderer !== renderer) return;
-    const list = Array.prototype.slice.call(args);
-    if (kind === 'mesh') list[1] = bladeOutlineCopyMatrix(list[1]);
-    else list[2] = bladeOutlineCopyMatrix(list[2]);
-    capture.calls.push({
-      kind,
-      renderer,
-      draw: original,
-      args: list,
-      vp: bladeOutlineCopyMatrix(renderer.vp),
-      camPos: Array.isArray(renderer.camPos) ? renderer.camPos.slice(0, 3) : [0, 0, 0],
-    });
   }
 
   function bladeOutlineShader(gl, type, source) {
@@ -68,10 +47,8 @@
     return shader;
   }
 
-  function bladeOutlineProgram(state, gl) {
-    if (state.program) return state.program;
+  function bladeOutlineLink(gl, fragmentSource, uniformNames) {
     if (!gl || typeof gl.createShader !== 'function' || typeof gl.createProgram !== 'function') return null;
-    const fragmentSource = '#version 300 es\nprecision highp float;\nuniform sampler2D u_mask;\nuniform sampler2D u_glowTex;\nuniform vec2 u_texel;\nuniform float u_radius;\nuniform vec3 u_color;\nuniform float u_opacity;\nuniform float u_glow;\nuniform float u_glowOpacity;\nin vec2 v_uv;\nout vec4 o;\nfloat maskAt(vec2 uv){ if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return 0.0; return texture(u_mask, uv).a; }\nvoid main(){\n  vec2 uv = gl_FragCoord.xy * u_texel;\n  float center = maskAt(uv);\n  float cover = 0.0;\n  for (int i = 0; i < 16; i++) {\n    float a = float(i) * 0.3926990817;\n    vec2 d = vec2(cos(a), sin(a)) * u_radius * u_texel;\n    cover = max(cover, maskAt(uv + d));\n    cover = max(cover, maskAt(uv + d * 0.5));\n  }\n  float alpha = clamp((cover - center) * 1.5, 0.0, 1.0) * u_opacity;\n  if (u_glow > 0.5) {\n    float halo = clamp((texture(u_glowTex, uv).a - center) * 2.0, 0.0, 1.0);\n    alpha = clamp(alpha + halo * u_glowOpacity, 0.0, 1.0);\n  }\n  if (alpha <= 0.001) discard;\n  o = vec4(u_color, alpha);\n}';
     const vertex = bladeOutlineShader(gl, gl.VERTEX_SHADER, BLADE_OUTLINE_VERTEX_SOURCE);
     const fragment = bladeOutlineShader(gl, gl.FRAGMENT_SHADER, fragmentSource);
     if (!vertex || !fragment) return null;
@@ -81,40 +58,36 @@
     gl.attachShader(program, fragment);
     gl.linkProgram(program);
     if (gl.getProgramParameter && !gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
-    const uniforms = {
-      mask: gl.getUniformLocation(program, 'u_mask'),
-      glowTex: gl.getUniformLocation(program, 'u_glowTex'),
-      texel: gl.getUniformLocation(program, 'u_texel'),
-      radius: gl.getUniformLocation(program, 'u_radius'),
-      color: gl.getUniformLocation(program, 'u_color'),
-      opacity: gl.getUniformLocation(program, 'u_opacity'),
-      glow: gl.getUniformLocation(program, 'u_glow'),
-      glowOpacity: gl.getUniformLocation(program, 'u_glowOpacity'),
-    };
-    state.program = { program, uniforms };
+    const uniforms = {};
+    for (const key of Object.keys(uniformNames)) uniforms[key] = gl.getUniformLocation(program, uniformNames[key]);
+    return { program, uniforms };
+  }
+
+  function bladeOutlineProgram(state, gl) {
+    if (state.program) return state.program;
+    const linked = bladeOutlineLink(gl, BLADE_OUTLINE_FRAGMENT_SOURCE, {
+      mask: 'u_mask', glowTex: 'u_glowTex', texel: 'u_texel', radius: 'u_radius',
+      color: 'u_color', opacity: 'u_opacity', glow: 'u_glow', glowOpacity: 'u_glowOpacity',
+    });
+    if (!linked) return null;
+    state.program = linked;
     return state.program;
   }
 
   function bladeOutlineBlurProgram(state, gl) {
     if (state.blurProgram) return state.blurProgram;
-    if (!gl || typeof gl.createShader !== 'function' || typeof gl.createProgram !== 'function') return null;
-    const fragmentSource = '#version 300 es\nprecision highp float;\nuniform sampler2D u_tex;\nuniform vec2 u_uvScale;\nuniform vec2 u_step;\nout vec4 o;\nvoid main(){\n  vec2 uv = gl_FragCoord.xy * u_uvScale;\n  float sum = 0.0;\n  float total = 0.0;\n  for (int i = -10; i <= 10; i++) {\n    float fi = float(i);\n    float w = exp(-2.0 * (fi / 6.0) * (fi / 6.0));\n    sum += texture(u_tex, uv + u_step * fi).a * w;\n    total += w;\n  }\n  o = vec4(0.0, 0.0, 0.0, sum / total);\n}';
-    const vertex = bladeOutlineShader(gl, gl.VERTEX_SHADER, BLADE_OUTLINE_VERTEX_SOURCE);
-    const fragment = bladeOutlineShader(gl, gl.FRAGMENT_SHADER, fragmentSource);
-    if (!vertex || !fragment) return null;
-    const program = gl.createProgram();
-    if (!program) return null;
-    gl.attachShader(program, vertex);
-    gl.attachShader(program, fragment);
-    gl.linkProgram(program);
-    if (gl.getProgramParameter && !gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
-    const uniforms = {
-      tex: gl.getUniformLocation(program, 'u_tex'),
-      uvScale: gl.getUniformLocation(program, 'u_uvScale'),
-      step: gl.getUniformLocation(program, 'u_step'),
-    };
-    state.blurProgram = { program, uniforms };
+    const linked = bladeOutlineLink(gl, BLADE_BLUR_FRAGMENT_SOURCE, { tex: 'u_tex', uvScale: 'u_uvScale', step: 'u_step' });
+    if (!linked) return null;
+    state.blurProgram = linked;
     return state.blurProgram;
+  }
+
+  function bladeOutlineMaskProgram(state, gl) {
+    if (state.maskProgram) return state.maskProgram;
+    const linked = bladeOutlineLink(gl, BLADE_MASK_FRAGMENT_SOURCE, { depth: 'u_depth', texel: 'u_texel', threshold: 'u_threshold' });
+    if (!linked) return null;
+    state.maskProgram = linked;
+    return state.maskProgram;
   }
 
   function bladeOutlineState(gl) {
@@ -122,9 +95,10 @@
     let state = bladeOutlineStates.get(gl);
     if (!state) {
       state = {
-        width: 0, height: 0, fbo: null, tex: null, program: null, vao: null,
+        width: 0, height: 0, fbo: null, tex: null, program: null, maskProgram: null, vao: null,
         glowWidth: 0, glowHeight: 0, glowFboA: null, glowTexA: null, glowFboB: null, glowTexB: null,
         blurProgram: null,
+        depthWidth: 0, depthHeight: 0, depthFbo: null, depthTex: null, depthKind: '',
       };
       bladeOutlineStates.set(gl, state);
     }
@@ -163,6 +137,45 @@
     state.tex = tex;
     state.width = width;
     state.height = height;
+    return true;
+  }
+
+  function bladeOutlineEnsureDepthTarget(state, gl, width, height, kind) {
+    if (state.depthWidth === width && state.depthHeight === height && state.depthFbo && state.depthTex && state.depthKind === kind) return true;
+    if (state.depthFbo && gl.deleteFramebuffer) { try { gl.deleteFramebuffer(state.depthFbo); } catch (error) { } }
+    if (state.depthTex && gl.deleteTexture) { try { gl.deleteTexture(state.depthTex); } catch (error) { } }
+    state.depthFbo = null; state.depthTex = null; state.depthWidth = 0; state.depthHeight = 0; state.depthKind = '';
+    if (typeof gl.createTexture !== 'function' || typeof gl.createFramebuffer !== 'function') return false;
+    const tex = gl.createTexture();
+    const fbo = gl.createFramebuffer();
+    if (!tex || !fbo) return false;
+    try {
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      if (kind === 'd24s8') gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH24_STENCIL8, width, height, 0, gl.DEPTH_STENCIL, gl.UNSIGNED_INT_24_8, null);
+      else gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, width, height, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, tex, 0);
+      if (typeof gl.drawBuffers === 'function') { try { gl.drawBuffers([gl.NONE]); } catch (error) { } }
+      if (typeof gl.readBuffer === 'function') { try { gl.readBuffer(gl.NONE); } catch (error) { } }
+      let complete = true;
+      if (typeof gl.checkFramebufferStatus === 'function' && gl.FRAMEBUFFER_COMPLETE !== undefined) {
+        complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      }
+      if (!complete) throw new Error('incomplete depth target');
+    } catch (error) {
+      if (gl.deleteFramebuffer) { try { gl.deleteFramebuffer(fbo); } catch (deleteError) { } }
+      if (gl.deleteTexture) { try { gl.deleteTexture(tex); } catch (deleteError) { } }
+      return false;
+    }
+    state.depthFbo = fbo;
+    state.depthTex = tex;
+    state.depthWidth = width;
+    state.depthHeight = height;
+    state.depthKind = kind;
     return true;
   }
 
@@ -316,9 +329,32 @@
     return Math.max(2, Math.min(8, Math.round(height * 0.004)));
   }
 
-  function bladeOutlineRender(capture) {
-    if (!capture || !Array.isArray(capture.calls) || !capture.calls.length) return false;
-    const renderer = capture.renderer;
+  function bladeOutlineBlitDepth(gl, savedGl, state, width, height, fxOn) {
+    const sourceFbo = savedGl.drawFramebuffer !== undefined ? savedGl.drawFramebuffer : savedGl.framebuffer;
+    const kinds = sourceFbo === null || sourceFbo === undefined ? ['d24s8', 'd24'] : ['d24', 'd24s8'];
+    for (const kind of kinds) {
+      if (!bladeOutlineEnsureDepthTarget(state, gl, width, height, kind)) continue;
+      try {
+        gl.disable(gl.SCISSOR_TEST);
+        if (gl.READ_FRAMEBUFFER !== undefined && gl.DRAW_FRAMEBUFFER !== undefined) {
+          gl.bindFramebuffer(gl.READ_FRAMEBUFFER, sourceFbo || null);
+          gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, state.depthFbo);
+        } else {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, state.depthFbo);
+        }
+        if (typeof gl.getError === 'function') {
+          let guard = 0;
+          while (gl.getError() !== gl.NO_ERROR && guard++ < 16) { }
+        }
+        gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+        if (typeof gl.getError !== 'function') return true;
+        if (gl.getError() === gl.NO_ERROR) return true;
+      } catch (error) { }
+    }
+    return false;
+  }
+
+  function bladeOutlineRender(renderer, fxOn) {
     const gl = renderer && renderer.gl;
     if (!gl) return false;
     const canvas = renderer.canvas || {};
@@ -329,19 +365,15 @@
     if (!state) return false;
     const program = bladeOutlineProgram(state, gl);
     if (!program) return false;
+    const maskProgram = bladeOutlineMaskProgram(state, gl);
+    if (!maskProgram) return false;
     const blurProgram = cfg.bladeSlashGlow ? bladeOutlineBlurProgram(state, gl) : null;
-    const previousRenderer = {
-      vp: renderer.vp,
-      camPos: renderer.camPos,
-      fxOn: renderer.fxOn,
-      shRec: renderer.shRec,
-      shRecOnly: renderer.shRecOnly,
-    };
     const savedGl = bladeOutlineSaveState(gl);
     try {
       if (!bladeOutlineEnsureTarget(state, gl, width, height)) return false;
       const vao = bladeOutlineVao(state, gl);
       if (!vao) return false;
+      if (!bladeOutlineBlitDepth(gl, savedGl, state, width, height, fxOn)) return false;
       gl.bindFramebuffer(gl.FRAMEBUFFER, state.fbo);
       gl.viewport(0, 0, width, height);
       gl.disable(gl.SCISSOR_TEST);
@@ -350,36 +382,14 @@
       gl.disable(gl.CULL_FACE);
       gl.colorMask(true, true, true, true);
       gl.depthMask(false);
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      bladeOutlineReplaying = true;
-      renderer.fxOn = false;
-      renderer.shRec = null;
-      renderer.shRecOnly = false;
-      renderer.camPos = [0, 0, 0];
-      for (const call of capture.calls) {
-        renderer.vp = call.vp || previousRenderer.vp;
-        if (Array.isArray(call.camPos)) renderer.camPos = call.camPos.slice(0, 3);
-        const args = call.args.slice();
-        if (call.kind === 'mesh') {
-          const baseOptions = args[4] && typeof args[4] === 'object' ? args[4] : {};
-          const maskOptions = Object.assign({}, baseOptions, { color: [1, 1, 1, 1] });
-          delete maskOptions.glint;
-          args[4] = maskOptions;
-        } else {
-          const baseOptions = args[6] && typeof args[6] === 'object' ? args[6] : {};
-          const maskOptions = Object.assign({}, baseOptions, { overlay: [1, 1, 1, 1], bright: true, attach: null });
-          delete maskOptions.glint;
-          args[6] = maskOptions;
-        }
-        call.draw.apply(renderer, args);
-      }
-      bladeOutlineReplaying = false;
-      renderer.vp = previousRenderer.vp;
-      renderer.camPos = previousRenderer.camPos;
-      renderer.fxOn = previousRenderer.fxOn;
-      renderer.shRec = previousRenderer.shRec;
-      renderer.shRecOnly = previousRenderer.shRecOnly;
+      gl.useProgram(maskProgram.program);
+      gl.uniform1i(maskProgram.uniforms.depth, 0);
+      gl.uniform2f(maskProgram.uniforms.texel, 1 / width, 1 / height);
+      gl.uniform1f(maskProgram.uniforms.threshold, fxOn ? 0.02 : 0.999999);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, state.depthTex);
+      gl.bindVertexArray(vao);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
       let glowActive = false;
       if (cfg.bladeSlashGlow && blurProgram && bladeOutlineEnsureGlowTarget(state, gl, width, height)) {
         const glowTap = bladeOutlineGlowRadius(height) / 6;
@@ -442,12 +452,6 @@
     } catch (error) {
       return false;
     } finally {
-      bladeOutlineReplaying = false;
-      renderer.vp = previousRenderer.vp;
-      renderer.camPos = previousRenderer.camPos;
-      renderer.fxOn = previousRenderer.fxOn;
-      renderer.shRec = previousRenderer.shRec;
-      renderer.shRecOnly = previousRenderer.shRecOnly;
       bladeOutlineRestoreState(gl, savedGl);
     }
   }
@@ -455,20 +459,36 @@
   function bladeOutlineHand(game, original, args) {
     if (!cfg.bladeSlash) return original.apply(game, args);
     const renderer = game && game.renderer;
-    if (!renderer || !renderer.gl || typeof renderer.drawMesh !== 'function' || typeof renderer.drawModel !== 'function') {
-      return original.apply(game, args);
+    const gl = renderer && renderer.gl;
+    if (!gl) return original.apply(game, args);
+    const fxOn = !!renderer.fxOn;
+    let clearedDepth = false;
+    let patched = null;
+    if (!fxOn && typeof gl.clear === 'function') {
+      try {
+        const hadOwn = Object.prototype.hasOwnProperty.call(gl, 'clear');
+        const own = hadOwn ? gl.clear : null;
+        const nativeClear = gl.clear;
+        gl.clear = function (bits) {
+          if (bits & gl.DEPTH_BUFFER_BIT) clearedDepth = true;
+          return nativeClear.apply(this, arguments);
+        };
+        patched = { hadOwn, own };
+      } catch (error) { patched = null; }
     }
-    const previous = bladeOutlineCapture;
-    const capture = { renderer, calls: [] };
-    bladeOutlineCapture = capture;
     let result;
     try {
       result = original.apply(game, args);
     } finally {
-      bladeOutlineCapture = previous;
+      if (patched) {
+        try {
+          if (patched.hadOwn) gl.clear = patched.own;
+          else delete gl.clear;
+        } catch (error) { }
+      }
     }
-    if (capture.calls.length) {
-      try { bladeOutlineRender(capture); } catch (error) { }
+    if ((fxOn || clearedDepth) && game.renderer && game.renderer.gl) {
+      try { bladeOutlineRender(game.renderer, fxOn); } catch (error) { }
     }
     return result;
   }
@@ -480,38 +500,14 @@
   }
 
   function installBladeSlashHooks() {
-    const rendererCtor = bladeOutlineCtor('Renderer');
-    const rendererProto = rendererCtor && rendererCtor.prototype;
-    if (rendererProto) {
-      if (typeof rendererProto.drawModel === 'function' && !rendererProto.drawModel.__erbiumBladeOutline) {
-        const original = rendererProto.drawModel;
-        const wrapped = bladeOutlineMark(function () {
-          if (cfg.bladeSlash) bladeOutlineRecord('model', this, original, arguments);
-          return original.apply(this, arguments);
-        }, original);
-        if (original.__erbiumPlayerHighlight) wrapped.__erbiumPlayerHighlight = true;
-        rendererProto.drawModel = wrapped;
-      }
-      if (typeof rendererProto.drawMesh === 'function' && !rendererProto.drawMesh.__erbiumBladeOutline) {
-        const original = rendererProto.drawMesh;
-        const wrapped = bladeOutlineMark(function () {
-          if (cfg.bladeSlash) bladeOutlineRecord('mesh', this, original, arguments);
-          return original.apply(this, arguments);
-        }, original);
-        rendererProto.drawMesh = wrapped;
-      }
-    }
     const gameCtor = bladeOutlineCtor('Game');
     const gameProto = gameCtor && gameCtor.prototype;
-    if (gameProto) {
-      for (const method of ['drawHand', 'drawHandStack']) {
-        if (typeof gameProto[method] !== 'function' || gameProto[method].__erbiumBladeOutline) continue;
-        const original = gameProto[method];
-        const wrapped = bladeOutlineMark(function () {
-          return bladeOutlineHand(this, original, arguments);
-        }, original);
-        gameProto[method] = wrapped;
-      }
+    if (gameProto && typeof gameProto.drawHand === 'function' && !gameProto.drawHand.__erbiumBladeOutline) {
+      const original = gameProto.drawHand;
+      const wrapped = bladeOutlineMark(function () {
+        return bladeOutlineHand(this, original, arguments);
+      }, original);
+      gameProto.drawHand = wrapped;
     }
     return true;
   }

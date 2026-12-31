@@ -442,37 +442,42 @@ async function run() {
         assert(!slashCard.querySelector('[data-key="blockMode"], [data-key="swingSpeed"], [data-key="blocking"]'), 'fake block or swing options must not be added');
       });
 
-      await check('Hand Outline draws one 2D silhouette outline around first-person arm and held item only', async () => {
-        const calls = { model: [], mesh: [], draws: [], clears: 0, fbos: 0, textures: 0 };
-        const mainFbo = { id: 'main' };
-        const gameProgram = { id: 'game-program' };
-        const gameVao = { id: 'game-vao' };
-        const units = { 20: { 10: null, 11: null }, 21: { 10: null, 11: null } };
+      await check('Hand Outline builds a 2D silhouette mask from hand depth and outlines only the first-person view', async () => {
+        const calls = { draws: [], blits: [], clears: 0, fbos: 0, textures: 0, uniforms: new Map() };
+        let nextProgram = 0;
         const gl = {
           BLEND: 1, DEPTH_TEST: 2, SCISSOR_TEST: 3, CULL_FACE: 4,
           TEXTURE_2D: 10, TEXTURE_2D_ARRAY: 11, TEXTURE0: 20, TEXTURE1: 21,
           TEXTURE_MIN_FILTER: 30, TEXTURE_MAG_FILTER: 31, TEXTURE_WRAP_S: 32, TEXTURE_WRAP_T: 33,
-          LINEAR: 40, CLAMP_TO_EDGE: 41, RGBA: 50, RGBA8: 51, UNSIGNED_BYTE: 52,
+          LINEAR: 40, NEAREST: 41, CLAMP_TO_EDGE: 42, RGBA: 50, RGBA8: 51, UNSIGNED_BYTE: 52, UNSIGNED_INT: 53,
+          DEPTH_COMPONENT: 54, DEPTH_COMPONENT24: 55, DEPTH_STENCIL: 56, DEPTH24_STENCIL8: 57, UNSIGNED_INT_24_8: 58,
           VERTEX_SHADER: 60, FRAGMENT_SHADER: 61, COMPILE_STATUS: 62, LINK_STATUS: 63,
           FRAMEBUFFER: 70, FRAMEBUFFER_BINDING: 71, COLOR_ATTACHMENT0: 72, FRAMEBUFFER_COMPLETE: 73,
-          COLOR_BUFFER_BIT: 80, TRIANGLES: 81,
+          DEPTH_ATTACHMENT: 74, DRAW_FRAMEBUFFER: 75, READ_FRAMEBUFFER: 76,
+          DRAW_FRAMEBUFFER_BINDING: 77, READ_FRAMEBUFFER_BINDING: 78,
+          COLOR_BUFFER_BIT: 80, DEPTH_BUFFER_BIT: 81, TRIANGLES: 82,
           VIEWPORT: 90, DEPTH_WRITEMASK: 91, COLOR_WRITEMASK: 92, COLOR_CLEAR_VALUE: 93,
           BLEND_SRC_RGB: 94, BLEND_DST_RGB: 95, BLEND_SRC_ALPHA: 96, BLEND_DST_ALPHA: 97,
           SRC_ALPHA: 770, ONE_MINUS_SRC_ALPHA: 771, ONE: 1, ZERO: 0,
           ACTIVE_TEXTURE: 110, CURRENT_PROGRAM: 111, VERTEX_ARRAY_BINDING: 112,
-          TEXTURE_BINDING_2D: 113, TEXTURE_BINDING_2D_ARRAY: 114,
-          fbo: mainFbo, viewportValue: [0, 0, 1280, 720],
+          TEXTURE_BINDING_2D: 113, TEXTURE_BINDING_2D_ARRAY: 114, NONE: 0, NO_ERROR: 0,
+          drawFbo: null, readFbo: null, viewportValue: [0, 0, 1280, 720],
           flags: { 1: true, 2: true, 3: false, 4: false },
           blend: [770, 771, 770, 771], depthMaskValue: true,
           colorMaskValue: [true, true, true, true], clearColorValue: [0, 0, 0, 0],
-          active: 20, program: gameProgram, vao: gameVao,
+          active: 20,
+          gameProgram: { id: 'game-program' }, gameVao: { id: 'game-vao' },
+          program: null, vao: null, errorQueue: 0,
         };
+        const units = { 20: { 10: { id: 'game-tex' }, 11: { id: 'game-array-tex' } }, 21: { 10: { id: 'game-unit1-tex' }, 11: null } };
+        gl.program = gl.gameProgram; gl.vao = gl.gameVao;
         const unit = () => units[gl.active] || (units[gl.active] = { 10: null, 11: null });
         gl.isEnabled = kind => !!gl.flags[kind];
         gl.enable = kind => { gl.flags[kind] = true; };
         gl.disable = kind => { gl.flags[kind] = false; };
         gl.getParameter = kind => {
-          if (kind === gl.FRAMEBUFFER_BINDING) return gl.fbo;
+          if (kind === gl.FRAMEBUFFER_BINDING || kind === gl.DRAW_FRAMEBUFFER_BINDING) return gl.drawFbo;
+          if (kind === gl.READ_FRAMEBUFFER_BINDING) return gl.readFbo;
           if (kind === gl.VIEWPORT) return gl.viewportValue.slice();
           if (kind === gl.DEPTH_WRITEMASK) return gl.depthMaskValue;
           if (kind === gl.COLOR_WRITEMASK) return gl.colorMaskValue.slice();
@@ -488,12 +493,13 @@ async function run() {
           if (kind === gl.TEXTURE_BINDING_2D_ARRAY) return unit()[11];
           return null;
         };
+        gl.getError = () => { const value = gl.errorQueue || 0; gl.errorQueue = 0; return value; };
         gl.createShader = type => ({ type });
         gl.shaderSource = () => { };
         gl.compileShader = () => { };
         gl.getShaderParameter = () => true;
         gl.deleteShader = () => { };
-        gl.createProgram = () => ({ id: 'outline-program' });
+        gl.createProgram = () => ({ id: 'program-' + (++nextProgram) });
         gl.attachShader = () => { };
         gl.linkProgram = () => { };
         gl.getProgramParameter = () => true;
@@ -501,16 +507,32 @@ async function run() {
         gl.useProgram = program => { gl.program = program; };
         gl.createVertexArray = () => ({ id: 'outline-vao' });
         gl.bindVertexArray = vao => { gl.vao = vao; };
-        gl.createTexture = () => { calls.textures++; return { id: 'mask-tex-' + calls.textures }; };
+        gl.createTexture = () => { calls.textures++; return { id: 'tex-' + calls.textures }; };
         gl.deleteTexture = () => { };
-        gl.createFramebuffer = () => { calls.fbos++; return { id: 'mask-fbo-' + calls.fbos }; };
+        gl.createFramebuffer = () => { calls.fbos++; return { id: 'fbo-' + calls.fbos }; };
         gl.deleteFramebuffer = () => { };
-        gl.bindFramebuffer = (target, fbo) => { gl.fbo = fbo; };
-        gl.framebufferTexture2D = (target, attachment, texTarget, tex) => { gl.fbo.tex = tex; };
+        gl.bindFramebuffer = (target, fbo) => {
+          if (target === gl.READ_FRAMEBUFFER) gl.readFbo = fbo;
+          else if (target === gl.DRAW_FRAMEBUFFER) gl.drawFbo = fbo;
+          else { gl.drawFbo = fbo; gl.readFbo = fbo; }
+        };
+        gl.framebufferTexture2D = (target, attachment, texTarget, tex) => {
+          if (attachment === gl.DEPTH_ATTACHMENT) gl.drawFbo.depthTex = tex;
+          else gl.drawFbo.tex = tex;
+        };
+        gl.blitFramebuffer = (sx0, sy0, sx1, sy1, dx0, dy0, dx1, dy1, mask) => {
+          const sourceFormat = gl.readFbo === null ? gl.DEPTH24_STENCIL8 : (gl.readFbo.depthTex ? gl.readFbo.depthTex.internalFormat : null);
+          const destFormat = gl.drawFbo && gl.drawFbo.depthTex ? gl.drawFbo.depthTex.internalFormat : null;
+          const success = mask === gl.DEPTH_BUFFER_BIT && sourceFormat === destFormat;
+          calls.blits.push({ success, sourceFormat, destFormat });
+          if (!success) gl.errorQueue = 1282;
+        };
         gl.checkFramebufferStatus = () => gl.FRAMEBUFFER_COMPLETE;
+        gl.drawBuffers = () => { };
+        gl.readBuffer = () => { };
         gl.bindTexture = (target, tex) => { unit()[target] = tex; };
         gl.texParameteri = () => { };
-        gl.texImage2D = () => { };
+        gl.texImage2D = (target, level, internal, w, h) => { const tex = unit()[10]; if (tex) { tex.internalFormat = internal; tex.width = w; tex.height = h; } };
         gl.activeTexture = value => { gl.active = value; };
         gl.viewport = (...values) => { gl.viewportValue = values; };
         gl.colorMask = (...values) => { gl.colorMaskValue = values; };
@@ -519,61 +541,46 @@ async function run() {
         gl.clear = () => { calls.clears++; };
         gl.blendFunc = (src, dst) => { gl.blend = [src, dst, src, dst]; };
         gl.blendFuncSeparate = (sr, dr, sa, da) => { gl.blend = [sr, dr, sa, da]; };
-        gl.uniform1i = () => { };
-        gl.uniform1f = () => { };
-        gl.uniform2f = () => { };
-        gl.uniform3f = () => { };
+        const setUniform = (name, values) => {
+          if (!calls.uniforms.has(gl.program)) calls.uniforms.set(gl.program, {});
+          calls.uniforms.get(gl.program)[name] = values;
+        };
+        gl.uniform1i = (name, value) => setUniform(name, [value]);
+        gl.uniform1f = (name, value) => setUniform(name, [value]);
+        gl.uniform2f = (name, a, b) => setUniform(name, [a, b]);
+        gl.uniform3f = (name, a, b, c) => setUniform(name, [a, b, c]);
         gl.drawArrays = (mode, first, count) => {
           calls.draws.push({
-            mode, first, count, fb: gl.fbo, program: gl.program, vao: gl.vao,
-            texture: unit()[10], blend: gl.blend.slice(), depthTest: gl.flags[gl.DEPTH_TEST], depthMask: gl.depthMaskValue,
+            mode, first, count, fb: gl.drawFbo, program: gl.program, vao: gl.vao,
+            texture: unit()[10], texture1: units[21][10],
+            uniforms: Object.assign({}, calls.uniforms.get(gl.program) || {}),
+            blend: gl.blend.slice(), depthTest: gl.flags[gl.DEPTH_TEST], depthMask: gl.depthMaskValue,
           });
         };
-        const worldVp = new Float32Array([1.2, 0, 0, 0, 0, 1.4, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1]);
-        const handVp = new Float32Array([0.9, 0, 0, 0, 0, 0.9, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
-        const armMatrix = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.5, -0.5, -0.7, 1]);
-        const meshMatrix = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.2, 0, -0.8, 1]);
-        const unitMesh = { n: 4, f: new Float32Array(32) };
         class FakeRenderer {
           constructor() {
             this.gl = gl;
             this.canvas = { width: 1280, height: 720 };
-            this.vp = worldVp;
-            this.camPos = [1, 2, 3];
-            this.fxOn = true;
-            this.shRec = null;
-            this.shRecOnly = false;
-            this.models = { arm: { parts: [{ name: 'arm', pivot: [0, 0, 0], boxes: [[0, 0, -2, -10, -2, 4, 12, 4]] }] } };
-          }
-          drawModel(...args) {
-            calls.model.push({ args, vp: this.vp, camPos: this.camPos, fxOn: this.fxOn, fb: gl.fbo });
-            return 'model';
-          }
-          drawMesh(...args) {
-            calls.mesh.push({ args, vp: this.vp, camPos: this.camPos, fxOn: this.fxOn, fb: gl.fbo });
-            return 'mesh';
+            this.fxOn = false;
           }
         }
         class FakeGame {
           constructor() { this.renderer = new FakeRenderer(); }
           drawHand() {
-            const renderer = this.renderer;
-            renderer.vp = handVp; renderer.camPos = [0, 0, 0];
-            renderer.drawModel('arm', 'skin', armMatrix, {}, [1, 1], {}, { glint: 'item' });
-            renderer.drawMesh(unitMesh, meshMatrix, {}, {}, { glint: 'item' });
-            renderer.vp = worldVp; renderer.camPos = [1, 2, 3];
+            if (!this.renderer.fxOn) this.renderer.gl.clear(this.renderer.gl.DEPTH_BUFFER_BIT);
             return 'hand';
-          }
-          drawHandStack() {
-            const renderer = this.renderer;
-            renderer.vp = handVp; renderer.camPos = [0, 0, 0];
-            renderer.drawModel('arm', 'skin', armMatrix, {}, [1, 1], {}, {});
-            renderer.vp = worldVp; renderer.camPos = [1, 2, 3];
-            return 'stack';
           }
         }
         const previousRenderer = window.Renderer, previousGame = window.Game;
         window.Renderer = FakeRenderer; window.Game = FakeGame;
+        const snapshot = () => JSON.stringify({
+          drawFbo: gl.drawFbo ? gl.drawFbo.id : null, readFbo: gl.readFbo ? gl.readFbo.id : null,
+          viewport: gl.viewportValue, flags: gl.flags, blend: gl.blend, depthMask: gl.depthMaskValue,
+          colorMask: gl.colorMaskValue, clearColor: gl.clearColorValue, active: gl.active,
+          program: gl.program && gl.program.id, vao: gl.vao && gl.vao.id,
+          tex2d: unit()[10] && unit()[10].id, texArray: unit()[11] && unit()[11].id,
+          tex2d1: units[21][10] && units[21][10].id,
+        });
         try {
           uiBrowserTest.cfg.bladeSlash = false;
           uiBrowserTest.cfg.bladeSlashColor = '#FFFFFF';
@@ -581,46 +588,37 @@ async function run() {
           uiBrowserTest.cfg.bladeSlashGlowSize = 8;
           uiBrowserTest.updateBladeSlash();
           const offGame = new FakeGame();
-          offGame.drawHand();
-          assert(calls.model.length === 1 && calls.mesh.length === 1, 'disabled outline must not add passes');
-          assert(calls.draws.length === 0 && calls.fbos === 0, 'disabled outline must not touch GL targets');
-          assert(calls.model[0].args[2] === armMatrix && calls.mesh[0].args[1] === meshMatrix, 'disabled outline must not modify hand draws');
-          calls.model.length = 0; calls.mesh.length = 0;
+          const offBefore = snapshot();
+          assert(offGame.drawHand() === 'hand', 'disabled outline changed drawHand result');
+          assert(calls.draws.length === 0 && calls.blits.length === 0 && calls.fbos === 0, 'disabled outline must not touch GL targets');
+          assert(snapshot() === offBefore, 'disabled outline restored the original state');
+          calls.draws.length = 0; calls.blits.length = 0;
           uiBrowserTest.cfg.bladeSlash = true; uiBrowserTest.cfg.bladeSlashColor = '#FF8800';
           const onGame = new FakeGame();
-          onGame.drawHand();
-          assert(calls.model.length === 2 && calls.mesh.length === 2, 'one mask replay plus the real arm/item');
-          const armReal = calls.model[0], armMask = calls.model[1];
-          const meshReal = calls.mesh[0], meshMask = calls.mesh[1];
-          assert(armReal.fb === mainFbo && meshReal.fb === mainFbo, 'real hand draws stay on the main framebuffer');
-          assert(armReal.args[2] === armMatrix && meshReal.args[1] === meshMatrix, 'real hand matrices must not be altered');
-          assert(armReal.args[6].glint === 'item' && meshReal.args[4].glint === 'item', 'real hand options must be kept');
-          assert(armMask.fb !== mainFbo && meshMask.fb === armMask.fb && armMask.fb.tex, 'mask replay must use the mask framebuffer');
-          assert(armMask.args[2] !== armMatrix && armMask.args[2][0] === armMatrix[0] && armMask.args[2][12] === armMatrix[12], 'mask arm matrix must match without expansion');
-          assert(armMask.args[6].overlay.join(',') === '1,1,1,1' && armMask.args[6].bright === true && armMask.args[6].attach === null && armMask.args[6].glint === undefined, 'arm mask options mismatch');
-          assert(meshMask.args[1] !== meshMatrix && meshMask.args[1][12] === meshMatrix[12], 'mask item matrix must match without expansion');
-          assert(meshMask.args[4].color.join(',') === '1,1,1,1' && meshMask.args[4].glint === undefined, 'item mask options mismatch');
-          assert(armMask.vp === handVp || JSON.stringify([...armMask.vp]) === JSON.stringify([...handVp]), 'mask replay must use the captured first-person vp');
-          assert(JSON.stringify(armMask.camPos) === '[0,0,0]' && armMask.fxOn === false, 'mask replay must use first-person camera state');
-          assert(calls.clears === 1, 'mask target must be cleared once');
-          assert(calls.draws.length === 1 && calls.draws[0].mode === gl.TRIANGLES && calls.draws[0].count === 3, 'one fullscreen 2D outline pass');
-          const pass = calls.draws[0];
-          assert(pass.fb === mainFbo && pass.program.id === 'outline-program' && pass.vao.id === 'outline-vao', 'outline pass target mismatch');
-          assert(pass.texture && pass.texture === armMask.fb.tex, 'outline pass must sample the mask texture');
-          assert(pass.blend.join(',') === '770,771,770,771' && pass.depthTest === false && pass.depthMask === false, 'outline blend state mismatch');
-          assert(gl.fbo === mainFbo && gl.program === gameProgram && gl.vao === gameVao && gl.depthMaskValue === true && gl.flags[gl.DEPTH_TEST] === true && gl.blend.join(',') === '770,771,770,771', 'GL state must be restored');
-          assert(onGame.renderer.vp === worldVp && JSON.stringify(onGame.renderer.camPos) === '[1,2,3]' && onGame.renderer.fxOn === true, 'renderer state must be restored');
-          onGame.drawHandStack();
-          assert(calls.model.length === 4 && calls.mesh.length === 2 && calls.draws.length === 2, 'drawHandStack must be outlined too');
-          assert(calls.fbos === 1 && calls.textures === 1, 'mask target must be cached');
+          const onBefore = snapshot();
+          assert(onGame.drawHand() === 'hand', 'enabled outline changed drawHand result');
+          assert(calls.blits.length === 1 && calls.blits[0].success, 'hand depth must be blitted once');
+          assert(calls.fbos === 2 && calls.textures === 2, 'mask target and depth target must be created');
+          assert(calls.draws.length === 2, 'mask conversion plus one 2D outline pass');
+          const maskPass = calls.draws[0], outlinePass = calls.draws[1];
+          assert(maskPass.fb && maskPass.fb.id === 'fbo-1' && maskPass.texture.internalFormat === gl.DEPTH24_STENCIL8, 'mask conversion must read the blitted depth');
+          assert(maskPass.program.id === 'program-2' && maskPass.uniforms.u_depth[0] === 0 && maskPass.uniforms.u_threshold[0] === 0.999999, 'mask pass uniforms mismatch');
+          assert(outlinePass.fb === null && outlinePass.program.id === 'program-1' && outlinePass.mode === gl.TRIANGLES && outlinePass.count === 3, 'outline pass target mismatch');
+          assert(outlinePass.texture === maskPass.fb.tex && outlinePass.texture1 === maskPass.fb.tex, 'outline pass must sample the mask texture');
+          assert(outlinePass.uniforms.u_color[0] === 1 && Math.abs(outlinePass.uniforms.u_color[1] - 0.533333) < 1e-4 && outlinePass.uniforms.u_glow[0] === 0, 'outline color or glow state mismatch');
+          assert(outlinePass.blend.join(',') === '770,771,770,771' && outlinePass.depthTest === false && outlinePass.depthMask === false, 'outline blend state mismatch');
+          assert(snapshot() === onBefore, 'GL state must be restored after outline');
           uiBrowserTest.cfg.bladeSlashGlow = true;
           uiBrowserTest.cfg.bladeSlashGlowSize = 16;
           onGame.drawHand();
-          assert(calls.draws.length === 5, 'glow must add horizontal blur, vertical blur and composited outline passes');
-          assert(calls.fbos === 3 && calls.textures === 3, 'glow buffers must be created once and cached');
-          assert(calls.draws[2].fb !== mainFbo && calls.draws[3].fb !== mainFbo && calls.draws[2].fb !== calls.draws[3].fb, 'blur passes must use offscreen glow targets');
-          assert(calls.draws[4].fb === mainFbo && gl.fbo === mainFbo && gl.program === gameProgram && gl.vao === gameVao, 'glow passes must restore the main target and state');
-          assert(onGame.renderer.vp === worldVp && JSON.stringify(onGame.renderer.camPos) === '[1,2,3]' && onGame.renderer.fxOn === true, 'renderer state must stay restored after glow');
+          assert(calls.draws.length === 6, 'glow must add horizontal blur, vertical blur and composited outline passes');
+          assert(calls.fbos === 4 && calls.textures === 4, 'glow buffers must be created once');
+          const composite = calls.draws[5];
+          assert(calls.draws[3].fb !== null && calls.draws[4].fb !== null && calls.draws[3].fb !== calls.draws[4].fb, 'blur passes must use offscreen glow targets');
+          assert(composite.fb === null && composite.uniforms.u_glow[0] === 1 && composite.texture1 === calls.draws[4].fb.tex, 'glow composite mismatch');
+          assert(snapshot() === onBefore, 'GL state must be restored after glow');
+          onGame.drawHand();
+          assert(calls.draws.length === 10 && calls.fbos === 4 && calls.textures === 4, 'outline targets and programs must be cached');
         } finally {
           window.Renderer = previousRenderer; window.Game = previousGame;
           uiBrowserTest.cfg.bladeSlash = false; uiBrowserTest.cfg.bladeSlashColor = '#FFFFFF';
