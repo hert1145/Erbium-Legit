@@ -90,7 +90,6 @@
     { cat: 'Misc', key: 'binds', label: 'Binds', kind: 'binds' },
   ];
 
-  // Keep configuration keys stable; language changes affect presentation only.
   for (const item of GUI_ITEMS) {
     const name = MODULE_NAMES[item.key];
     if (name) item.label = name[0];

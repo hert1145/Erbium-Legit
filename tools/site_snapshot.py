@@ -403,7 +403,6 @@ class Capture:
                     consistency.append({"key": entry["key"], "stable": okay})
                 except Exception as exc:
                     consistency.append({"key": entry["key"], "stable": False, "error": str(exc)})
-        # The public entry itself must still point at the same release after the crawl.
         try:
             _, end_body = self.fetch(self.config["entry_url"])
             end_urls = re.findall(self.config["game_url_pattern"], end_body.decode("utf-8", "replace"))

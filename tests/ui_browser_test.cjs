@@ -79,7 +79,7 @@ class CdpClient {
     return reply.result?.value;
   }
 
-  close() { try { this.ws.close(); } catch (error) { /* already closed */ } }
+  close() { try { this.ws.close(); } catch (error) { } }
 }
 
 function expose() {

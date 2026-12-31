@@ -1,5 +1,3 @@
 * text=auto eol=lf
-
-# Portable website snapshots and their exported manifests are byte-exact evidence.
 snapshots/*.zip binary
 snapshots/*-manifest.json -text

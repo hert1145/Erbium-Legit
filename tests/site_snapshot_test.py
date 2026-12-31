@@ -151,7 +151,6 @@ class SnapshotTests(unittest.TestCase):
         self.assertTrue(site.read_json(exported)["complete_declared_graph"])
         with self.assertRaises(FileExistsError):
             self.run_main("--archive", archive)
-        # A new checkout has no latest pointer and automatically uses the repository baseline.
         self.config["snapshot_root"] = str(self.root/"new-machine")
         site.write_json(self.config_path, self.config)
         self.assertEqual(self.run_main(), 0)

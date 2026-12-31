@@ -209,7 +209,6 @@
       if (record.name) record.node.setAttribute(record.name, translate(record.source));
       else record.node.nodeValue = translate(record.source);
     }
-    // Existing elements keep their focus, expansion, inputs and event listeners.
     rebuildBinds();
     if (risePageRefresh) risePageRefresh('language');
     riseArraySignature = '';

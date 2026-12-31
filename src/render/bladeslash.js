@@ -220,7 +220,6 @@
           if (cfg.bladeSlash && bladeOutlineDepth > 0) bladeOutlineModel(this, original, arguments);
           return original.apply(this, arguments);
         }, original);
-        // Both effects check drawModel every frame. Keep the inner hook's installation marker.
         if (original.__erbiumPlayerHighlight) wrapped.__erbiumPlayerHighlight = true;
         rendererProto.drawModel = wrapped;
       }

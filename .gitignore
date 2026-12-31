@@ -2,13 +2,9 @@ dist/
 node_modules/
 *.log
 .DS_Store
-
-# Local extraction snapshots, archives and generated previews
 /work/
 /outputs/
 /local-archive/
-
-# Website capture runs; the reviewed portable baseline lives in snapshots/.
 /.site-snapshots/
 __pycache__/
 *.pyc

@@ -226,7 +226,6 @@
       root.style.display = 'block';
       root.classList.remove('pe-closing');
       updatePanelLayout(false);
-      // Commit the hidden start state so the opening animation also runs on first mount.
       void root.offsetWidth;
       root.classList.add('pe-visible');
       if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();

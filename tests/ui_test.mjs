@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-// Run the canonical configuration, catalog, localization and profile code without a game or DOM.
 const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
 const gui = read('src/data/gui-items.js');
 const source = ['src/core/config.js', 'src/core/runtime.js', 'src/data/gui-items.js',
