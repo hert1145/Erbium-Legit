@@ -4,10 +4,10 @@
     CONTROLS.clear();
     root.setAttribute('role', 'dialog');
     root.lang = cfg.chinese ? 'zh-CN' : 'en';
-    localAttr(root, 'aria-label', 'Erbium-Legit ClickGUI');
+    localAttr(root, 'aria-label', 'Erbium ClickGUI');
     const shell = ui('div', 'pe-shell');
     const sidebar = ui('aside', 'pe-sidebar');
-    const brand = ui('div', 'pe-brand', 'Erbium-Legit');
+    const brand = ui('div', 'pe-brand', 'Erbium');
     brand.appendChild(ui('small', '', '{{version}}'));
     const nav = ui('nav', 'pe-cats');
     localAttr(nav, 'aria-label', 'Categories');

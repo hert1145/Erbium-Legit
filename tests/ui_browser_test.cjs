@@ -232,7 +232,7 @@ async function run() {
       const removedCards = ['legitAim', 'legitAimMode', 'legitAimFov', 'legitAimRange', 'legitAimSpeed', 'legitAimReaction', 'legitAimNoise', 'legitRecoil', 'legitRecoilStrength', 'legitRecoilSpeed', 'legitRecoilDelay', 'legitBallistics', 'legitBallisticsFov', 'legitBallisticsStrength', 'legitMoveFix', 'aim', 'silent', 'trigger', 'esp', 'name', 'hp', 'dist', 'showFov', 'tracer', 'thirdPerson', 'rollSpeed', 'bhop', 'fly', 'disabler', 'acBypass'];
 
       await check('Erbium-Legit 0.1.1 UI build renders numeric version and only Render/Legit/Misc categories', async () => {
-        assert(document.querySelector('.pe-brand').childNodes[0].textContent === 'Erbium-Legit', 'brand mismatch');
+        assert(document.querySelector('.pe-brand').childNodes[0].textContent === 'Erbium', 'brand mismatch');
         assert(document.querySelector('.pe-brand small').textContent === ${JSON.stringify(pkg.version)}, 'version display mismatch');
         assert(JSON.stringify(uiBrowserTest.GUI_CATS) === JSON.stringify(['Render', 'Legit', 'Misc']), 'category catalog mismatch');
         assert(category('Render') && category('Legit') && category('Misc'), 'sidebar categories mismatch');

@@ -20,7 +20,7 @@
     "Categories": "分类",
     "Search modules": "搜索模块",
     "No results": "没有匹配结果",
-    "Erbium-Legit ClickGUI": "Erbium-Legit 功能菜单",
+    "Erbium ClickGUI": "Erbium 功能菜单",
     "Enabled modules": "已启用模块",
     "Name": "名称",
     "Experimental": "实验",

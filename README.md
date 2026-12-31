@@ -56,8 +56,8 @@ npm run check
 ```text
 built   dist/Erbium-Legit.user.js
 version 0.1.1
-size    853337
-sha256  1B918D9D3AFBDD24702D450F6FD17C2FC11337E5BE2E3DACBACF46A7FF073A49
+size    853313
+sha256  153B81286BEE08485934F218579D80BCE0B23D99AD60D7FE7EE1BE56F4C4C20B
 ```
 
 构建是纯拼接：`build.mjs` 按 `PARTS` 顺序读取 `src/` 片段，替换字体与版本占位符后写出，不做压缩或转译。请修改 `src/`、`assets/` 与构建配置，不要直接修改 `dist/` 产物。
