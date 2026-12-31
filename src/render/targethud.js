@@ -2,6 +2,7 @@
   const TARGET_HUD_PREVIEW_ENTITY = { name: 'Erbium-Legit', type: 'player', health: 20, maxHealth: 20, look: { skin: '' } };
   let targetHudWidget = null;
   let targetHudCrosshair = null;
+  let targetHudCrosshairKey = '';
   const targetHudState = {
     game: null, world: null, player: null, target: null, hitAt: 0, lethal: false,
     renderedTarget: null, renderedHealth: null,
@@ -25,6 +26,10 @@
 
   function targetHudTheme(element) {
     try { if (typeof styleTheme === 'function') styleTheme(element); } catch (error) { }
+  }
+
+  function targetHudInvalidateLayout() {
+    try { if (typeof invalidateHudLayout === 'function') invalidateHudLayout(); } catch (error) { }
   }
 
   function targetHudElement(tag, className, text) {
@@ -232,6 +237,7 @@
     targetHudWidget = {
       element, avatar, face, fallback, label, name, fill, value,
       portraitEntity: null, portraitSkin: '', portraitGame: null, portraitToken: 0,
+      renderKey: '', renderEntity: null,
     };
     return targetHudWidget;
   }
@@ -291,10 +297,17 @@
     if (typeof document === 'undefined') return;
     const element = ensureTargetHudCrosshair();
     const health = targetHudHealth(entity);
-    element.dataset.visible = '1';
-    element.dataset.preview = preview ? '1' : '0';
-    element.lang = cfg.chinese ? 'zh-CN' : 'en';
-    element.textContent = health === null ? '?' : targetHudFormatHealth(health);
+    const text = health === null ? '?' : targetHudFormatHealth(health);
+    const lang = cfg.chinese ? 'zh-CN' : 'en';
+    const key = (preview ? '1' : '0') + '|' + lang + '|' + text;
+    if (targetHudCrosshairKey !== key || element.dataset.visible !== '1') {
+      targetHudCrosshairKey = key;
+      element.dataset.visible = '1';
+      element.dataset.preview = preview ? '1' : '0';
+      element.lang = lang;
+      element.textContent = text;
+      targetHudInvalidateLayout();
+    }
     targetHudTheme(element);
   }
 
@@ -307,46 +320,69 @@
     const sameTarget = !preview && state.renderedTarget === entity && state.renderedHealth !== null;
     if (sameTarget && health !== null && health < state.renderedHealth - 1e-6) targetHudDamage(hud);
     if (!preview) { state.renderedTarget = entity; state.renderedHealth = health; }
-    hud.element.dataset.preview = preview ? '1' : '0';
-    hud.element.dataset.visible = '1';
-    hud.element.dataset.kind = String(entity.type || 'entity');
-    hud.element.lang = cfg.chinese ? 'zh-CN' : 'en';
-    hud.element.setAttribute('aria-label', targetHudTranslate('Target information'));
-    targetHudTheme(hud.element);
-    hud.label.textContent = targetHudTranslate(preview ? 'Preview' : 'Target');
     const name = targetHudDisplayName(entity, preview);
-    hud.name.textContent = name;
-    hud.name.title = name;
-    hud.fallback.textContent = Array.from(name)[0] || '?';
-    hud.value.textContent = health === null ? '?' : targetHudFormatHealth(health);
+    const healthText = health === null ? '?' : targetHudFormatHealth(health);
     const fraction = health !== null && maxHealth ? targetHudClamp(health / maxHealth, 0, 1) : 0;
-    hud.fill.style.width = (fraction * 100) + '%';
-    hud.fill.dataset.known = maxHealth ? '1' : '0';
-    targetHudPortrait(hud, entity, game);
+    const lang = cfg.chinese ? 'zh-CN' : 'en';
+    const label = targetHudTranslate(preview ? 'Preview' : 'Target');
+    const aria = targetHudTranslate('Target information');
+    const kind = String(entity.type || 'entity');
     const viewportWidth = typeof window !== 'undefined' && Number.isFinite(window.innerWidth) ? window.innerWidth : 1280;
-    const width = Math.max(1, hud.element.offsetWidth || 248);
-    const scale = Math.min(1, Math.max(.1, (viewportWidth - 16) / width));
-    hud.element.style.setProperty('--pe-target-scale', String(scale));
+    const fillWidth = (fraction * 100) + '%';
+    const known = maxHealth ? '1' : '0';
+    const key = (preview ? '1' : '0') + '|' + (lethal ? '1' : '0') + '|' + lang + '|' + kind + '|' + label + '|' + aria + '|' + name + '|' + healthText + '|' + known + '|' + fillWidth + '|' + viewportWidth;
+    if (hud.renderKey !== key || hud.renderEntity !== entity || hud.element.dataset.visible !== '1') {
+      hud.renderKey = key; hud.renderEntity = entity;
+      hud.element.dataset.preview = preview ? '1' : '0';
+      hud.element.dataset.visible = '1';
+      hud.element.dataset.kind = kind;
+      hud.element.lang = lang;
+      hud.element.setAttribute('aria-label', aria);
+      hud.label.textContent = label;
+      hud.name.textContent = name;
+      hud.name.title = name;
+      hud.fallback.textContent = Array.from(name)[0] || '?';
+      hud.value.textContent = healthText;
+      hud.fill.style.width = fillWidth;
+      hud.fill.dataset.known = known;
+      const width = Math.max(1, hud.element.offsetWidth || 248);
+      const scale = Math.min(1, Math.max(.1, (viewportWidth - 16) / width));
+      hud.element.style.setProperty('--pe-target-scale', String(scale));
+      targetHudInvalidateLayout();
+    }
+    targetHudTheme(hud.element);
+    targetHudPortrait(hud, entity, game);
   }
 
   function hideTargetHud() {
-    if (targetHudWidget && targetHudWidget.element) targetHudWidget.element.dataset.visible = '0';
+    const element = targetHudWidget && targetHudWidget.element;
+    if (element && element.dataset.visible !== '0') {
+      element.dataset.visible = '0';
+      targetHudInvalidateLayout();
+    }
   }
 
   function clearTargetHud() {
     const state = targetHudState;
     state.game = null; state.world = null; state.player = null; state.target = null; state.hitAt = 0; state.lethal = false;
     state.renderedTarget = null; state.renderedHealth = null;
+    let changed = false;
     if (targetHudWidget && targetHudWidget.element) {
-      targetHudWidget.element.dataset.visible = '0';
-      targetHudWidget.element.dataset.preview = '0';
-      targetHudWidget.portraitEntity = null; targetHudWidget.portraitSkin = ''; targetHudWidget.portraitGame = null;
-      targetHudWidget.portraitToken++;
+      const widget = targetHudWidget, element = widget.element;
+      if (element.dataset.visible !== '0') { element.dataset.visible = '0'; changed = true; }
+      if (element.dataset.preview !== '0') element.dataset.preview = '0';
+      if (widget.portraitEntity || widget.portraitSkin || widget.portraitGame) {
+        widget.portraitEntity = null; widget.portraitSkin = ''; widget.portraitGame = null;
+        widget.portraitToken++;
+      }
+      widget.renderKey = ''; widget.renderEntity = null;
     }
     if (targetHudCrosshair) {
-      targetHudCrosshair.dataset.visible = '0';
-      targetHudCrosshair.dataset.preview = '0';
+      if (targetHudCrosshair.dataset.visible !== '0') { targetHudCrosshair.dataset.visible = '0'; changed = true; }
+      if (targetHudCrosshair.dataset.preview !== '0') targetHudCrosshair.dataset.preview = '0';
     }
+    targetHudCrosshairKey = '';
+    if (changed) targetHudInvalidateLayout();
   }
 
   function updateTargetHud(now = targetHudNow()) {

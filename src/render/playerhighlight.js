@@ -14,6 +14,8 @@
   let playerHighlightGlowWidth = 0;
   let playerHighlightGlowHeight = 0;
   let playerHighlightGlowDpr = 0;
+  let playerHighlightGlowBounds = null;
+  const playerHighlightGlowSprites = typeof Map === 'function' ? new Map() : null;
 
   function playerHighlightActive() {
     return !!cfg.playerHighlight;
@@ -55,6 +57,32 @@
   function playerHighlightRgb(color) {
     const value = parseInt(color.slice(1), 16);
     return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+  }
+
+  function playerHighlightGlowSprite(color) {
+    const key = String(color || '#FFFFFF').toUpperCase();
+    let sprite = playerHighlightGlowSprites && playerHighlightGlowSprites.get(key);
+    if (sprite) return sprite;
+    if (typeof document === 'undefined') return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = 128; canvas.height = 128;
+    const context = canvas.getContext && canvas.getContext('2d');
+    if (!context) return null;
+    try {
+      const rgb = playerHighlightRgb(key);
+      const prefix = rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ',';
+      const gradient = context.createRadialGradient(64, 64, 0, 64, 64, 64);
+      gradient.addColorStop(0, 'rgba(' + prefix + '0.55)');
+      gradient.addColorStop(0.38, 'rgba(' + prefix + '0.28)');
+      gradient.addColorStop(0.7, 'rgba(' + prefix + '0.10)');
+      gradient.addColorStop(1, 'rgba(' + prefix + '0)');
+      context.fillStyle = gradient;
+      context.beginPath();
+      context.arc(64, 64, 64, 0, Math.PI * 2);
+      context.fill();
+    } catch (error) { return null; }
+    if (playerHighlightGlowSprites) playerHighlightGlowSprites.set(key, canvas);
+    return canvas;
   }
 
   function playerHighlightCanvasForSkin(category = 'player') {
@@ -132,6 +160,7 @@
       playerHighlightGlowWidth = 0;
       playerHighlightGlowHeight = 0;
       playerHighlightGlowDpr = 0;
+      playerHighlightGlowBounds = null;
     }
     if (!playerHighlightGlowCtx) {
       try { playerHighlightGlowCtx = canvas.getContext('2d'); } catch (error) { playerHighlightGlowCtx = null; }
@@ -142,6 +171,7 @@
     if (playerHighlightGlowWidth !== width || playerHighlightGlowHeight !== height || playerHighlightGlowDpr !== dpr) {
       playerHighlightGlowWidth = width; playerHighlightGlowHeight = height; playerHighlightGlowDpr = dpr;
       canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
+      playerHighlightGlowBounds = null;
     }
     return playerHighlightGlowCtx;
   }
@@ -149,11 +179,13 @@
   function clearPlayerHighlightGlow(hide = true) {
     if (!playerHighlightGlowCanvas) return;
     try {
-      if (playerHighlightGlowCtx) {
-        playerHighlightGlowCtx.setTransform(1, 0, 0, 1, 0, 0);
-        playerHighlightGlowCtx.clearRect(0, 0, playerHighlightGlowCanvas.width, playerHighlightGlowCanvas.height);
+      if (playerHighlightGlowCtx && playerHighlightGlowBounds) {
+        const bounds = playerHighlightGlowBounds;
+        playerHighlightGlowBounds = null;
+        playerHighlightGlowCtx.setTransform(playerHighlightGlowDpr, 0, 0, playerHighlightGlowDpr, 0, 0);
+        playerHighlightGlowCtx.clearRect(bounds.x, bounds.y, bounds.w, bounds.h);
       }
-      if (hide) playerHighlightGlowCanvas.style.display = 'none';
+      if (hide && playerHighlightGlowCanvas.style.display !== 'none') playerHighlightGlowCanvas.style.display = 'none';
     } catch (error) { }
   }
 
@@ -222,7 +254,7 @@
     return playerHighlightPointInSight(game, [pos[0], pos[1] + Math.min(h - 0.1, h * 0.85), pos[2]]);
   }
 
-  function drawPlayerHighlightGlows(game, context, width, height, now) {
+  function drawPlayerHighlightGlows(game, context, width, height, now, boundsOut) {
     const renderer = game && game.renderer;
     if (!renderer) return 0;
     const list = [], seen = new Set();
@@ -239,6 +271,7 @@
     const pulse = 0.86 + 0.14 * Math.sin(now / 180);
     context.save();
     context.globalCompositeOperation = 'lighter';
+    if ('imageSmoothingEnabled' in context) context.imageSmoothingEnabled = true;
     for (const entity of list) {
       const pos = entity.pos;
       if (!Array.isArray(pos) || pos.length < 3) continue;
@@ -253,23 +286,20 @@
       const rx = Math.max(18, Math.min(width * 0.45, heightPx * 0.58));
       const ry = Math.max(18, Math.min(height * 0.75, heightPx * 0.75));
       if (cx + rx < 0 || cx - rx > width || cy + ry < 0 || cy - ry > height) continue;
-      const rgb = playerHighlightRgb(playerHighlightColor(playerHighlightCategory(game, entity)));
-      const prefix = rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ',';
-      context.save();
-      context.translate(cx, cy);
-      context.scale(rx, ry);
-      const gradient = context.createRadialGradient(0, 0, 0, 0, 0, 1);
-      gradient.addColorStop(0, 'rgba(' + prefix + (0.55 * pulse).toFixed(3) + ')');
-      gradient.addColorStop(0.38, 'rgba(' + prefix + (0.28 * pulse).toFixed(3) + ')');
-      gradient.addColorStop(0.7, 'rgba(' + prefix + (0.10 * pulse).toFixed(3) + ')');
-      gradient.addColorStop(1, 'rgba(' + prefix + '0)');
-      context.fillStyle = gradient;
-      context.beginPath();
-      context.arc(0, 0, 1, 0, Math.PI * 2);
-      context.fill();
-      context.restore();
+      const sprite = playerHighlightGlowSprite(playerHighlightColor(playerHighlightCategory(game, entity)));
+      if (!sprite) continue;
+      context.globalAlpha = pulse;
+      context.drawImage(sprite, cx - rx, cy - ry, rx * 2, ry * 2);
+      if (boundsOut) {
+        const x0 = cx - rx, y0 = cy - ry, x1 = cx + rx, y1 = cy + ry;
+        if (x0 < boundsOut.minX) boundsOut.minX = x0;
+        if (y0 < boundsOut.minY) boundsOut.minY = y0;
+        if (x1 > boundsOut.maxX) boundsOut.maxX = x1;
+        if (y1 > boundsOut.maxY) boundsOut.maxY = y1;
+      }
       drawn++;
     }
+    context.globalAlpha = 1;
     context.restore();
     return drawn;
   }
@@ -307,12 +337,17 @@
     }
     const context = ensurePlayerHighlightGlowCanvas();
     if (!context) return;
+    clearPlayerHighlightGlow(false);
     context.setTransform(playerHighlightGlowDpr, 0, 0, playerHighlightGlowDpr, 0, 0);
-    context.clearRect(0, 0, playerHighlightGlowWidth, playerHighlightGlowHeight);
-    const drawn = drawPlayerHighlightGlows(g, context, playerHighlightGlowWidth, playerHighlightGlowHeight, now);
+    const bounds = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+    const drawn = drawPlayerHighlightGlows(g, context, playerHighlightGlowWidth, playerHighlightGlowHeight, now, bounds);
     if (!drawn) {
       clearPlayerHighlightGlow(true);
       return;
     }
-    playerHighlightGlowCanvas.style.display = 'block';
+    playerHighlightGlowBounds = {
+      x: bounds.minX, y: bounds.minY,
+      w: Math.max(1, bounds.maxX - bounds.minX), h: Math.max(1, bounds.maxY - bounds.minY),
+    };
+    if (playerHighlightGlowCanvas.style.display !== 'block') playerHighlightGlowCanvas.style.display = 'block';
   }

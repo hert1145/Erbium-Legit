@@ -1,4 +1,13 @@
-  function activeTheme() { return RISE_THEMES.find(t => t.id === cfg.theme) || RISE_THEMES.find(t => t.id === 'BLEND'); }
+  let riseThemeCacheId = null;
+  let riseThemeCache = null;
+  const riseThemeStyled = typeof WeakMap === 'function' ? new WeakMap() : null;
+
+  function activeTheme() {
+    if (riseThemeCache && riseThemeCacheId === cfg.theme) return riseThemeCache;
+    riseThemeCacheId = cfg.theme;
+    riseThemeCache = RISE_THEMES.find(t => t.id === cfg.theme) || RISE_THEMES.find(t => t.id === 'BLEND');
+    return riseThemeCache;
+  }
   function themeColor(y = 0, time = Date.now(), x = 0) {
     const theme = activeTheme();
     if (theme.rainbow) {
@@ -13,14 +22,17 @@
   }
   function styleTheme(element) {
     if (!element) return;
-    const colors = activeTheme().colors;
+    const theme = activeTheme();
+    if (riseThemeStyled && riseThemeStyled.get(element) === theme) return;
+    const colors = theme.colors;
     const first = colors[0] || themeColor();
     element.style.setProperty('--pe-accent', rgbCss(first));
     element.style.setProperty('--pe-accent-rgb', first.join(','));
     element.style.setProperty('--pe-accent2', rgbCss(colors[1] || themeColor(50)));
+    if (riseThemeStyled) riseThemeStyled.set(element, theme);
   }
   function applyRiseTheme() {
-    for (const id of ['pe-hud', 'pe-wm', 'pe-list', 'pe-notifs']) styleTheme(document.getElementById(id));
+    for (const id of ['pe-hud', 'pe-wm', 'pe-list', 'pe-notifs', 'pe-target-hud', 'pe-crosshair-health']) styleTheme(document.getElementById(id));
     if (panelAccentPaint) panelAccentPaint(Date.now());
     updateWatermark(performance.now());
     if (risePageRefresh) risePageRefresh('theme');

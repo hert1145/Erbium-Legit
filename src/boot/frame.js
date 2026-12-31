@@ -63,10 +63,12 @@
     const copy = ui('div', 'pe-notice-copy');
     copy.append(ui('div', 'pe-notice-title', item.title), ui('div', 'pe-notice-message', item.message));
     box.append(icon, copy); host.appendChild(box);
+    if (typeof invalidateHudLayout === 'function') invalidateHudLayout();
     riseNotificationTimer = setTimeout(() => {
       box.classList.add('pe-notice-out');
       riseNotificationTimer = setTimeout(() => {
         box.remove(); riseNotificationCurrent = null; showNextRiseNotification();
+        if (typeof invalidateHudLayout === 'function') invalidateHudLayout();
       }, 500);
     }, item.age);
   }
@@ -79,6 +81,7 @@
   function clearRiseNotifications() {
     clearTimeout(riseNotificationTimer); riseNotificationQueue.length = 0; riseNotificationCurrent = null;
     if (notifRoot) notifRoot.replaceChildren();
+    if (typeof invalidateHudLayout === 'function') invalidateHudLayout();
   }
   function notifyModule(name, enabled) {
     const item = moduleEntries().find(item => item.key === name) || GUI_ITEMS.find(item => item.key === name);

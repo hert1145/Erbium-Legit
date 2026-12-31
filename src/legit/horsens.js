@@ -25,12 +25,12 @@
     if (!sens || typeof sens.turn !== 'function' || sens.turn.__erbiumHorizontalSensitivity) return false;
     const original = sens.turn;
     const wrapped = horizontalSensitivityWrap(function () {
+      if (arguments.length < 4) return original.apply(this, arguments);
+      const value = horizontalSensitivityValue();
+      const dx = Number(arguments[2]);
+      if (value === 1 || !Number.isFinite(dx)) return original.apply(this, arguments);
       const args = Array.prototype.slice.call(arguments);
-      if (args.length >= 4) {
-        const value = horizontalSensitivityValue();
-        const dx = Number(args[2]);
-        if (value !== 1 && Number.isFinite(dx)) args[2] = dx * value;
-      }
+      args[2] = dx * value;
       return original.apply(this, args);
     }, original);
     sens.turn = wrapped;

@@ -55,6 +55,8 @@
     }
     if (!cfg.notifications) clearRiseNotifications();
     syncChecks(); rebuildBinds(); updatePanelLayout(false); applyRiseTheme(); updateArrayList(performance.now()); updateWatermark(performance.now());
+    if (typeof invalidateHudLayout === 'function') invalidateHudLayout();
+    if (typeof updateHudLayout === 'function') updateHudLayout();
     if (failed.length) toast(message('Some options could not apply: {detail}', { detail: failed.join(', ') }), 'warning');
     scheduleProfileAutoSave();
   }

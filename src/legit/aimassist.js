@@ -126,15 +126,12 @@
     if (!sens || typeof sens.turn !== 'function' || sens.turn.__erbiumAimAssist) return false;
     const original = sens.turn;
     const wrapped = aimAssistWrap(function () {
-      const args = Array.prototype.slice.call(arguments);
-      if (cfg.aimAssist && aimAssistWeight > 0 && args.length >= 4) {
-        const dx = Number(args[2]), dy = Number(args[3]);
-        if (Number.isFinite(dx) && Number.isFinite(dy)) {
-          const scale = 1 - AIM_ASSIST_DAMPING * aimAssistWeight;
-          args[2] = dx * scale;
-          args[3] = dy * scale;
-        }
-      }
+      if (!cfg.aimAssist || aimAssistWeight <= 0 || arguments.length < 4) return original.apply(this, arguments);
+      const dx = Number(arguments[2]), dy = Number(arguments[3]);
+      if (!Number.isFinite(dx) || !Number.isFinite(dy)) return original.apply(this, arguments);
+      const scale = 1 - AIM_ASSIST_DAMPING * aimAssistWeight;
+      const args = [arguments[0], arguments[1], dx * scale, dy * scale];
+      for (let i = 4; i < arguments.length; i++) args.push(arguments[i]);
       return original.apply(this, args);
     }, original);
     sens.turn = wrapped;

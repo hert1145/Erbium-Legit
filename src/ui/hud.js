@@ -1,48 +1,105 @@
   const riseArrayRows = new Map();
+  let riseArrayHost = null;
+  let riseArrayHostState = {};
+  let riseArrayModuleFilter = null;
+  let riseArrayModules = [];
+  let riseArraySorted = [];
   let riseArraySignature = '', riseArrayLast = 0, riseArrayFontReady = false;
+  let hudLayoutDirty = true;
+  let hudLayoutWidth = 0, hudLayoutHeight = 0;
+  const hudLayoutCache = new Map();
+
+  function invalidateHudLayout() {
+    hudLayoutDirty = true;
+  }
+
   function updateArrayList(now = performance.now()) {
-    let host = document.getElementById('pe-list');
-    if (!host) {
-      host = ui('div'); host.id = 'pe-list'; host.dataset.potUi = '1';
-      host.lang = cfg.chinese ? 'zh-CN' : 'en';
-      localAttr(host, 'aria-label', 'Enabled modules'); (document.body || document.documentElement).appendChild(host);
+    let host = riseArrayHost;
+    if (!host || (typeof host.isConnected === 'boolean' && !host.isConnected)) {
+      host = document.getElementById('pe-list');
+      if (!host) {
+        host = ui('div'); host.id = 'pe-list'; host.dataset.potUi = '1';
+        host.lang = cfg.chinese ? 'zh-CN' : 'en';
+        localAttr(host, 'aria-label', 'Enabled modules'); (document.body || document.documentElement).appendChild(host);
+      }
+      riseArrayHost = host;
+      riseArrayHostState = {};
+      invalidateHudLayout();
     }
-    host.style.display = cfg.arraylist ? 'block' : 'none';
+    if (riseArrayHostState.display !== cfg.arraylist) {
+      riseArrayHostState.display = cfg.arraylist;
+      host.style.display = cfg.arraylist ? 'block' : 'none';
+      invalidateHudLayout();
+    }
     if (!cfg.arraylist) { riseArrayLast = now; return; }
+    const lang = cfg.chinese ? 'zh-CN' : 'en';
+    if (riseArrayHostState.lang !== lang) { riseArrayHostState.lang = lang; host.lang = lang; }
     styleTheme(host);
-    host.style.fontSize = cfg.arrayFontSize + 'px';
-    host.dataset.background = cfg.arrayBackground ? '1' : '0'; host.dataset.sidebar = cfg.arraySidebar ? '1' : '0';
-    host.dataset.glow = cfg.arrayGlow ? '1' : '0'; host.dataset.shadow = cfg.arrayShadow ? '1' : '0';
-    const modules = moduleEntries().filter(item => item.key !== 'panel' && item.key !== 'arraylist' &&
-      (cfg.arrayFilter !== 'Exclude render' || item.cat !== 'Render') && (cfg.arrayFilter !== 'Only bound' || cfg.keys[item.key]));
-    const tags = {};
-    const signature = JSON.stringify([modules.map(item => [item.key, !!cfg[item.key], cfg.arrayTags && tags[item.key] ? cfg[tags[item.key]] : '']), cfg.arrayFontSize, cfg.arrayTags, cfg.chinese]);
+    if (riseArrayHostState.fontSize !== cfg.arrayFontSize) {
+      riseArrayHostState.fontSize = cfg.arrayFontSize;
+      host.style.fontSize = cfg.arrayFontSize + 'px';
+    }
+    const flags = {
+      background: cfg.arrayBackground ? '1' : '0',
+      sidebar: cfg.arraySidebar ? '1' : '0',
+      glow: cfg.arrayGlow ? '1' : '0',
+      shadow: cfg.arrayShadow ? '1' : '0',
+    };
+    for (const key of ['background', 'sidebar', 'glow', 'shadow']) {
+      if (riseArrayHostState[key] !== flags[key]) {
+        riseArrayHostState[key] = flags[key];
+        host.dataset[key] = flags[key];
+      }
+    }
+    if (riseArrayModuleFilter !== cfg.arrayFilter) {
+      riseArrayModuleFilter = cfg.arrayFilter;
+      riseArrayModules = moduleEntries().filter(item => item.key !== 'panel' && item.key !== 'arraylist' &&
+        (cfg.arrayFilter !== 'Exclude render' || item.cat !== 'Render') && (cfg.arrayFilter !== 'Only bound' || cfg.keys[item.key]));
+    }
+    const modules = riseArrayModules;
+    let signature = cfg.arrayFontSize + '|' + (cfg.arrayTags ? '1' : '0') + '|' + (cfg.chinese ? '1' : '0');
+    for (const item of modules) signature += '|' + item.key + (cfg[item.key] ? '1' : '0');
     if (signature !== riseArraySignature) {
       riseArraySignature = signature;
       const enabled = new Set();
       for (const item of modules) {
         if (!cfg[item.key]) continue;
         enabled.add(item.key);
+        const tagText = cfg.arrayTags && cfg[item.key] ? translate(String(cfg[item.key])) : '';
         let row = riseArrayRows.get(item.key);
         if (!row) {
           const element = ui('div', 'pe-arow'); element.dataset.module = item.key;
           const name = ui('span', 'pe-array-name', item.label), tag = ui('span', 'pe-array-tag');
           element.append(name, tag); host.appendChild(element);
-          row = { element, name, tag, key: item.key, x: 400, y: 0, targetY: 0, width: 100, time: 0, enabled: true };
+          row = {
+            element, name, tag, key: item.key, x: 400, y: 0, targetY: 0, width: 100, time: 0, enabled: true,
+            label: item.label, tagText, lang, fontSize: cfg.arrayFontSize, transform: '', height: '', exiting: '', color: '',
+          };
           riseArrayRows.set(item.key, row);
+          localText(row.name, item.label);
+          if (tagText) row.tag.textContent = tagText;
+          row.width = row.element.getBoundingClientRect().width;
+        } else if (row.label !== item.label || row.tagText !== tagText || row.lang !== lang || row.fontSize !== cfg.arrayFontSize) {
+          row.label = item.label; row.tagText = tagText; row.lang = lang; row.fontSize = cfg.arrayFontSize;
+          localText(row.name, item.label);
+          if (row.tag.textContent !== tagText) row.tag.textContent = tagText;
+          row.width = row.element.getBoundingClientRect().width;
         }
-        localText(row.name, item.label);
-        row.tag.textContent = cfg.arrayTags && tags[item.key] ? translate(String(cfg[tags[item.key]])) : '';
         row.enabled = true;
-        row.width = row.element.getBoundingClientRect().width;
       }
       for (const row of riseArrayRows.values()) row.enabled = enabled.has(row.key);
+      riseArraySorted = [...riseArrayRows.values()].sort((a, b) => b.width - a.width || a.key.localeCompare(b.key));
+      invalidateHudLayout();
     }
-    const rows = [...riseArrayRows.values()].sort((a, b) => b.width - a.width || a.key.localeCompare(b.key));
+    const rows = riseArraySorted;
     const dt = riseArrayLast ? clamp(now - riseArrayLast, 0, 100) : 16;
     riseArrayLast = now;
     const spacing = Number(cfg.arrayFontSize) + 4.5;
-    let y = 0;
+    const heightText = spacing + 'px';
+    const time = Date.now();
+    const colorMode = cfg.arrayColorMode;
+    const staticColor = colorMode === 'Static' ? rgbCss(activeTheme().colors[0] || themeColor(0, time)) : '';
+    let y = 0, removed = false;
     for (const row of rows) {
       row.time = clamp(row.time + (row.enabled ? dt : -dt), 0, 1000);
       row.targetY = y;
@@ -52,51 +109,92 @@
       row.x += (targetX - row.x) * factor; row.y += (row.targetY - row.y) * factor;
       if (Math.abs(row.x - targetX) < .5) row.x = targetX;
       if (Math.abs(row.y - row.targetY) < .5) row.y = row.targetY;
-      row.element.style.transform = 'translate(' + row.x.toFixed(2) + 'px,' + row.y.toFixed(2) + 'px)';
-      row.element.style.height = spacing + 'px'; row.element.dataset.exiting = row.enabled ? '0' : '1';
-      const time = Date.now();
-      let color = cfg.arrayColorMode === 'Static' ? activeTheme().colors[0] || themeColor(0, time) : themeColor(cfg.arrayColorMode === 'Breathe' ? 0 : row.y, time);
-      if (cfg.arrayColorMode === 'Rainbow') {
+      const transform = 'translate(' + row.x.toFixed(2) + 'px,' + row.y.toFixed(2) + 'px)';
+      if (row.transform !== transform) { row.transform = transform; row.element.style.transform = transform; }
+      if (row.height !== heightText) { row.height = heightText; row.element.style.height = heightText; }
+      const exiting = row.enabled ? '0' : '1';
+      if (row.exiting !== exiting) { row.exiting = exiting; row.element.dataset.exiting = exiting; }
+      let color;
+      if (staticColor) color = staticColor;
+      else if (colorMode === 'Rainbow') {
         const hue = (Math.ceil((time + row.y * 10) / 10) % 360 + 360) % 360;
-        row.element.style.color = 'hsl(' + hue + ',100%,70%)';
-      } else row.element.style.color = rgbCss(color);
-      if (!row.enabled && row.time === 0 && row.x > row.width) { row.element.remove(); riseArrayRows.delete(row.key); }
+        color = 'hsl(' + hue + ',100%,70%)';
+      } else color = rgbCss(themeColor(colorMode === 'Breathe' ? 0 : row.y, time));
+      if (row.color !== color) { row.color = color; row.element.style.color = color; }
+      if (!row.enabled && row.time === 0 && row.x > row.width) {
+        row.element.remove(); riseArrayRows.delete(row.key); removed = true; invalidateHudLayout();
+      }
     }
+    if (removed) riseArraySorted = [...riseArrayRows.values()].sort((a, b) => b.width - a.width || a.key.localeCompare(b.key));
     if (!riseArrayFontReady && document.fonts && document.fonts.ready) {
       riseArrayFontReady = true; document.fonts.ready.then(() => { riseArraySignature = ''; });
     }
   }
 
   let watermarkEl = null;
+  let watermarkParts = [];
+  let watermarkVisible = null;
+  let watermarkPerfColor = '';
   let fpsFrames = 0;
   let fpsStart = 0;
   let fpsValue = 0;
   let watermarkLast = 0;
   let performanceEl = null;
+  let performanceElText = '';
 
   function updateWatermark(now) {
     if (!cfg.watermark) {
-      if (watermarkEl) watermarkEl.style.display = 'none';
+      if (watermarkEl && watermarkVisible !== false) {
+        watermarkEl.style.display = 'none';
+        watermarkVisible = false;
+        invalidateHudLayout();
+      }
       return;
     }
-    if (!watermarkEl) {
+    if (!watermarkEl || (typeof watermarkEl.isConnected === 'boolean' && !watermarkEl.isConnected)) {
       watermarkEl = ui('div'); watermarkEl.id = 'pe-wm'; watermarkEl.dataset.potUi = '1';
       watermarkEl.setAttribute('aria-label', 'Erbium-Legit');
+      watermarkParts = [];
       for (const [index, letter] of Array.from('Erbium-Legit').entries()) {
         const part = ui('span', 'pe-logo-letter', letter); part.dataset.letter = letter;
         part.setAttribute('aria-hidden', 'true'); watermarkEl.appendChild(part);
+        watermarkParts.push({ element: part, color: '' });
       }
+      performanceEl = null; performanceElText = ''; watermarkVisible = null;
       (document.body || document.documentElement).appendChild(watermarkEl);
+      invalidateHudLayout();
     }
-    watermarkEl.style.display = 'block';
+    if (watermarkVisible !== true) {
+      watermarkEl.style.display = 'block';
+      watermarkVisible = true;
+      invalidateHudLayout();
+    }
     if (cfg.performance) {
-      if (!performanceEl) { performanceEl = ui('span', 'pe-perf'); performanceEl.dataset.potUi = '1'; watermarkEl.appendChild(performanceEl); }
-      performanceEl.textContent = fpsValue + ' fps  ' + frameTime.toFixed(1) + ' ms';
+      if (!performanceEl || (typeof performanceEl.isConnected === 'boolean' && !performanceEl.isConnected)) {
+        performanceEl = ui('span', 'pe-perf'); performanceEl.dataset.potUi = '1'; watermarkEl.appendChild(performanceEl);
+        performanceElText = ''; watermarkPerfColor = '';
+        invalidateHudLayout();
+      }
+      const text = fpsValue + ' fps  ' + frameTime.toFixed(1) + ' ms';
+      if (performanceElText !== text) {
+        performanceElText = text;
+        performanceEl.textContent = text;
+        invalidateHudLayout();
+      }
     } else if (performanceEl) {
-      performanceEl.remove(); performanceEl = null;
+      performanceEl.remove(); performanceEl = null; performanceElText = ''; watermarkPerfColor = '';
+      invalidateHudLayout();
     }
     styleTheme(watermarkEl);
-    for (const [index, part] of [...watermarkEl.children].entries()) part.style.color = rgbCss(themeColor(index * 1.6));
+    for (let index = 0; index < watermarkParts.length; index++) {
+      const part = watermarkParts[index];
+      const color = rgbCss(themeColor(index * 1.6));
+      if (part.color !== color) { part.color = color; part.element.style.color = color; }
+    }
+    if (performanceEl) {
+      const color = rgbCss(themeColor(watermarkParts.length * 1.6));
+      if (watermarkPerfColor !== color) { watermarkPerfColor = color; performanceEl.style.color = color; }
+    }
   }
 
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -113,10 +211,12 @@
     const element = document.getElementById(spec.element);
     if (!element) return null;
     const w = window.innerWidth, h = window.innerHeight;
-    let width = element.offsetWidth, height = element.offsetHeight;
+    let width, height;
     if (spec.id === 'array') {
       const rows = [...riseArrayRows.values()].filter(row => row.enabled);
       width = Math.max(80, ...rows.map(row => row.width)); height = Math.max(18, rows.length * (Number(cfg.arrayFontSize) + 4.5));
+    } else {
+      width = element.offsetWidth; height = element.offsetHeight;
     }
     if (spec.id === 'target') {
       const scale = Number(element.style.getPropertyValue('--pe-target-scale')) || 1;
@@ -134,20 +234,48 @@
     return { x: clamp(x, 8, Math.max(8, w - width - 8)), y: clamp(y, 8, Math.max(8, h - height - 8)), w: width, h: height };
   }
 
-  function updateHudLayout() {
+  function updateHudLayout(force = false) {
+    const winW = window.innerWidth, winH = window.innerHeight;
+    if (!force && !riseHudEditor && !hudLayoutDirty && winW === hudLayoutWidth && winH === hudLayoutHeight) return;
+    hudLayoutWidth = winW; hudLayoutHeight = winH; hudLayoutDirty = false;
     for (const spec of HUD_WIDGETS) {
       const rect = hudWidgetRect(spec), element = document.getElementById(spec.element);
       if (!rect || !element) continue;
+      let cache = hudLayoutCache.get(spec.id);
+      if (!cache) { cache = {}; hudLayoutCache.set(spec.id, cache); }
       const targetX = spec.id === 'target' ? (rect.w - element.offsetWidth) / 2 : 0;
       const targetY = spec.id === 'target' ? (rect.h - element.offsetHeight) / 2 : 0;
-      element.style.left = (rect.x + targetX) + 'px';
-      element.style.top = (rect.y + targetY) + 'px'; element.style.right = element.style.bottom = 'auto';
-      if (spec.id === 'array') element.style.width = rect.w + 'px';
+      const left = (rect.x + targetX) + 'px', top = (rect.y + targetY) + 'px';
+      const fresh = cache.element !== element;
+      if (fresh || cache.left !== left || cache.top !== top) {
+        if (fresh) { element.style.right = 'auto'; element.style.bottom = 'auto'; }
+        element.style.left = left; element.style.top = top;
+        cache.element = element; cache.left = left; cache.top = top;
+      }
+      if (spec.id === 'array') {
+        const width = rect.w + 'px';
+        if (fresh || cache.width !== width) { element.style.width = width; cache.width = width; }
+      }
       const handle = riseHudEditor && riseHudEditor.handles.get(spec.id);
       if (handle) {
-        Object.assign(handle.style, { left: rect.x + 'px', top: rect.y + 'px', width: rect.w + 'px', height: rect.h + 'px' });
-        handle.dataset.selected = riseHudEditor.selected === spec.id ? '1' : '0';
-        handle.dataset.enabled = cfg[spec.module] ? '1' : '0';
+        const selected = riseHudEditor.selected === spec.id ? '1' : '0';
+        const enabled = cfg[spec.module] ? '1' : '0';
+        if (cache.handle !== handle) {
+          cache.handle = handle;
+          handle.style.left = rect.x + 'px'; handle.style.top = rect.y + 'px';
+          handle.style.width = rect.w + 'px'; handle.style.height = rect.h + 'px';
+          handle.dataset.selected = selected; handle.dataset.enabled = enabled;
+          cache.handleLeft = rect.x + 'px'; cache.handleTop = rect.y + 'px';
+          cache.handleWidth = rect.w + 'px'; cache.handleHeight = rect.h + 'px';
+          cache.handleSelected = selected; cache.handleEnabled = enabled;
+        } else {
+          if (cache.handleLeft !== rect.x + 'px') { cache.handleLeft = rect.x + 'px'; handle.style.left = cache.handleLeft; }
+          if (cache.handleTop !== rect.y + 'px') { cache.handleTop = rect.y + 'px'; handle.style.top = cache.handleTop; }
+          if (cache.handleWidth !== rect.w + 'px') { cache.handleWidth = rect.w + 'px'; handle.style.width = cache.handleWidth; }
+          if (cache.handleHeight !== rect.h + 'px') { cache.handleHeight = rect.h + 'px'; handle.style.height = cache.handleHeight; }
+          if (cache.handleSelected !== selected) { cache.handleSelected = selected; handle.dataset.selected = selected; }
+          if (cache.handleEnabled !== enabled) { cache.handleEnabled = enabled; handle.dataset.enabled = enabled; }
+        }
       }
     }
   }
@@ -190,7 +318,8 @@
     if (editor.noticePreview) editor.noticePreview.remove();
     riseHudEditor = null; clearTargetHud(); cfg.panel = editor.panel;
     if (!cfg.notifications) clearRiseNotifications();
-    updateWatermark(); updateArrayList(); updateHudLayout();
+    invalidateHudLayout();
+    updateWatermark(); updateArrayList(); updateHudLayout(true);
     if (editor.panel) setPanelVisible(true);
     syncChecks(); if (commit) save();
   }

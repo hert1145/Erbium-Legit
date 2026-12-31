@@ -5,13 +5,14 @@ import vm from 'node:vm';
 const source = readFileSync(new URL('../src/render/playerhighlight.js', import.meta.url), 'utf8');
 
 function createHarness() {
-  const calls = { fills: 0, fillColors: [], clears: 0, draws: 0, modelCalls: [], gradients: [] };
+  const calls = { fills: 0, fillColors: [], clears: 0, draws: 0, images: 0, modelCalls: [], gradients: [] };
   const makeContext = () => ({
     imageSmoothingEnabled: true, globalAlpha: 1, fillStyle: '', globalCompositeOperation: '',
     fillRect() { calls.fills++; calls.fillColors.push(String(this.fillStyle).toUpperCase()); },
     setTransform() {}, clearRect() { calls.clears++; },
     save() {}, restore() {}, translate() {}, scale() {},
     beginPath() {}, arc() {}, fill() { calls.draws++; },
+    drawImage() { calls.images++; },
     createRadialGradient() {
       const stops = [];
       calls.gradients.push(stops);
@@ -245,19 +246,22 @@ check('glow overlay uses custom colors, skips excluded self, and hides behind wa
   let canvas = h.api.getGlowCanvas();
   assert(canvas && canvas.id === 'pe-highlight-glow');
   assert.equal(canvas.style.display, 'block');
-  assert.equal(h.calls.draws, 3, 'remote player, teammate and bot should each receive a glow, not the zombie or excluded self');
+  assert.equal(h.calls.draws, 3, 'one cached glow sprite should be built per color');
+  assert.equal(h.calls.images, 3, 'remote player, teammate and bot should each receive a glow, not the zombie or excluded self');
   assert.strictEqual(h.calls.gradients[0].some(([, color]) => color.startsWith('rgba(255,0,0,')), true);
   assert.strictEqual(h.calls.gradients[1].some(([, color]) => color.startsWith('rgba(0,0,255,')), true);
   assert.strictEqual(h.calls.gradients[2].some(([, color]) => color.startsWith('rgba(0,255,0,')), true);
   game.raycast = (eye, dir, dist) => ({ t: dist - 1, point: [0, 0, 0] });
   h.api.updatePlayerHighlight(1016);
   assert.equal(canvas.style.display, 'none', 'blocked targets must not glow through walls');
-  assert.equal(h.calls.draws, 3);
+  assert.equal(h.calls.images, 3);
   assert(h.calls.clears > 0);
+  assert.equal(h.calls.gradients.length, 3, 'glow sprites must stay cached across frames');
   game.raycast = () => null;
   h.api.updatePlayerHighlight(1032);
   assert.equal(canvas.style.display, 'block', 'visible targets glow again');
-  assert.equal(h.calls.draws, 6);
+  assert.equal(h.calls.images, 6);
+  assert.equal(h.calls.draws, 3, 'glow sprites must not be rebuilt');
   h.context.cfg.playerHighlightGlow = false;
   h.api.updatePlayerHighlight(1048);
   assert.equal(canvas.style.display, 'none');
