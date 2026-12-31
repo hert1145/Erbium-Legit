@@ -89,7 +89,7 @@ function expose() {
     applyCustomSkinData, clearCustomSkin, resolveCustomSkinTexture, resolveCustomSkinModel,
     resolveCustomSkinArm, installCustomSkinHooks, updateBladeSlash,
     resolvePlayerHighlightTexture, updatePlayerHighlight, updateNoFireShake,
-    updateAimAssist, updateRaidFeedToChat, updateTargetHud, clearTargetHud, targetHudFormatHealth,
+    updateAimAssist, updateHorizontalSensitivity, updateRaidFeedToChat, updateTargetHud, clearTargetHud, targetHudFormatHealth,
   };
 }
 
@@ -212,6 +212,7 @@ async function run() {
       playerHighlight: ['Player Highlight', '人物高亮'], targetHud: ['TargetHUD', '目标信息'],
       noFireShake: ['No Fire Shake', '开枪无抖动'], aimAssist: ['Target Assist', '辅助瞄准'],
       raidFeedToChat: ['Kill Feed to Chat', '淘汰信息进聊天栏'],
+      horizontalSensitivity: ['Horizontal Sensitivity', '水平灵敏度'],
       guiScale: ['GUI Scale', '菜单缩放'], chinese: ['Chinese', '中文界面'], binds: ['Key Bindings', '按键绑定'],
     };
     const result = await pageCdp.evaluate(`(async () => {
@@ -787,13 +788,37 @@ async function run() {
       click(category('Misc'));
       await waitFor(() => category('Misc').dataset.active === '1' && card('watermark').hidden && !card('guiScale').hidden, 'Misc category');
       await check('Misc exposes GUI Scale, Chinese and Kill Feed to Chat without removed modules', async () => {
-        assert(JSON.stringify(visibleCards()) === JSON.stringify(['guiScale', 'chinese', 'raidFeedToChat']), 'Misc modules mismatch');
+        assert(JSON.stringify(visibleCards()) === JSON.stringify(['guiScale', 'horizontalSensitivity', 'chinese', 'raidFeedToChat']), 'Misc modules mismatch');
         const chineseToggle = card('chinese').querySelector('.pe-mod-head');
         click(chineseToggle);
         assert(uiBrowserTest.cfg.chinese === true && document.querySelector('#pe-hud').lang === 'zh-CN', 'Chinese toggle did not switch language');
         assert(category('Render').lastElementChild.textContent === '渲染', 'category label did not switch to Chinese');
         click(chineseToggle);
         assert(uiBrowserTest.cfg.chinese === false && document.querySelector('#pe-hud').lang === 'en', 'Chinese toggle did not restore English');
+      });
+
+      await check('Horizontal Sensitivity scales horizontal input without changing vertical sensitivity', async () => {
+        const sensCard = card('horizontalSensitivity');
+        click(sensCard.querySelector('.pe-mod-head'));
+        await waitFor(() => sensCard.dataset.expanded === '1', 'Horizontal Sensitivity settings');
+        const input = sensCard.querySelector('[data-key="horizontalSensitivity"] input[type="number"]');
+        const oldSens = window.Sens;
+        const calls = [];
+        const sens = { turn(game, source, dx, dy, invertX, invertY) { calls.push([dx, dy, source, invertX, invertY]); return 'turned'; } };
+        window.Sens = sens;
+        try {
+          input.value = '0.5'; input.dispatchEvent(new Event('change', { bubbles: true }));
+          assert(uiBrowserTest.cfg.horizontalSensitivity === 0.5, 'horizontal sensitivity did not update');
+          assert(JSON.parse(localStorage.getItem('pe_assist_cfg_v1')).horizontalSensitivity === 0.5, 'horizontal sensitivity was not persisted');
+          uiBrowserTest.updateHorizontalSensitivity();
+          const result = sens.turn({}, 'mouse', 100, 40, false, true);
+          assert(result === 'turned', 'Sens.turn return value changed');
+          assert(calls[0][0] === 50 && calls[0][1] === 40, 'only horizontal input must be scaled');
+          assert(calls[0][2] === 'mouse' && calls[0][3] === false && calls[0][4] === true, 'Sens.turn arguments changed');
+        } finally {
+          window.Sens = oldSens;
+          uiBrowserTest.cfg.horizontalSensitivity = 1;
+        }
       });
 
       await check('Kill Feed to Chat mirrors new raid feed entries into the chat bar', async () => {
@@ -832,7 +857,7 @@ async function run() {
         click(category('Search'));
         await waitFor(() => category('Search').dataset.active === '1', 'Search category');
         const search = document.querySelector('.pe-search input');
-        for (const [term, key] of [['Watermark', 'watermark'], ['镜头视野', 'viewFov'], ['渲染距离', 'renderDistance'], ['Render Distance', 'renderDistance'], ['性能优化', 'performanceBoost'], ['Performance Boost', 'performanceBoost'], ['自定义皮肤', 'customSkin'], ['刀光', 'bladeSlash'], ['人物高亮', 'playerHighlight'], ['目标信息', 'targetHud'], ['TargetHUD', 'targetHud'], ['菜单缩放', 'guiScale'], ['功能列表', 'arraylist'], ['中文界面', 'chinese'], ['开枪无抖动', 'noFireShake'], ['Target Assist', 'aimAssist'], ['辅助瞄准', 'aimAssist'], ['淘汰信息进聊天栏', 'raidFeedToChat'], ['Kill Feed to Chat', 'raidFeedToChat']]) {
+        for (const [term, key] of [['Watermark', 'watermark'], ['镜头视野', 'viewFov'], ['渲染距离', 'renderDistance'], ['Render Distance', 'renderDistance'], ['性能优化', 'performanceBoost'], ['Performance Boost', 'performanceBoost'], ['自定义皮肤', 'customSkin'], ['刀光', 'bladeSlash'], ['人物高亮', 'playerHighlight'], ['目标信息', 'targetHud'], ['TargetHUD', 'targetHud'], ['菜单缩放', 'guiScale'], ['功能列表', 'arraylist'], ['中文界面', 'chinese'], ['开枪无抖动', 'noFireShake'], ['Target Assist', 'aimAssist'], ['辅助瞄准', 'aimAssist'], ['淘汰信息进聊天栏', 'raidFeedToChat'], ['Kill Feed to Chat', 'raidFeedToChat'], ['水平灵敏度', 'horizontalSensitivity'], ['Horizontal Sensitivity', 'horizontalSensitivity']]) {
           search.value = term; search.dispatchEvent(new Event('input', { bubbles: true }));
           assert(JSON.stringify(visibleCards()) === JSON.stringify([key]), term + ' search mismatch');
         }

@@ -60,6 +60,7 @@ assert.equal(translate('No Fire Shake', true), '开枪无抖动');
 assert.equal(translate('Render Distance', true), '渲染距离');
 assert.equal(translate('Kill Feed to Chat', true), '淘汰信息进聊天栏');
 assert.equal(translate('Performance Boost', true), '性能优化');
+assert.equal(translate('Horizontal Sensitivity', true), '水平灵敏度');
 assert.equal(translate('Target Assist', true), '辅助瞄准');
 assert.equal(translate('Target', true), '目标');
 assert.equal(translate('Preview', true), '预览');
