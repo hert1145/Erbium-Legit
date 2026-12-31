@@ -9,7 +9,7 @@ function createGl(options = {}) {
   const log = { clears: [], draws: [], framebuffers: [], textures: [], blendCalls: [] };
   const gl = {
     BLEND: 1, DEPTH_TEST: 2, SCISSOR_TEST: 3, CULL_FACE: 4,
-    TEXTURE_2D: 10, TEXTURE_2D_ARRAY: 11, TEXTURE0: 20,
+    TEXTURE_2D: 10, TEXTURE_2D_ARRAY: 11, TEXTURE0: 20, TEXTURE1: 21,
     TEXTURE_MIN_FILTER: 30, TEXTURE_MAG_FILTER: 31, TEXTURE_WRAP_S: 32, TEXTURE_WRAP_T: 33,
     LINEAR: 40, CLAMP_TO_EDGE: 41,
     RGBA: 50, RGBA8: 51, UNSIGNED_BYTE: 52,
@@ -25,10 +25,11 @@ function createGl(options = {}) {
     gameProgram: { id: 'game-program' },
     gameVao: { id: 'game-vao' },
     gameTex: { id: 'game-tex' },
+    gameUnit1Tex: { id: 'game-unit1-tex' },
     gameArrayTex: { id: 'game-array-tex' },
     boundFbo: { id: 'main' },
     viewportState: [10, 20, 1100, 680],
-    units: { 20: { '10': null, '11': null } },
+    units: { 20: { '10': null, '11': null }, 21: { '10': null, '11': null } },
     active: 20,
     program: null,
     vao: null,
@@ -49,6 +50,7 @@ function createGl(options = {}) {
   gl.vao = gl.gameVao;
   gl.units[gl.active]['10'] = gl.gameTex;
   gl.units[gl.active]['11'] = gl.gameArrayTex;
+  gl.units[21]['10'] = gl.gameUnit1Tex;
   const unit = () => gl.units[gl.active] || (gl.units[gl.active] = { '10': null, '11': null });
   gl.isEnabled = kind => !!gl.flags[kind];
   gl.enable = kind => { gl.flags[kind] = true; };
@@ -119,6 +121,7 @@ function createGl(options = {}) {
       count,
       uniforms: Object.assign({}, gl.uniformValues.get(gl.program) || {}),
       texture: unit()['10'],
+      texture1: gl.units[21] ? gl.units[21]['10'] : null,
       blend: gl.blend.slice(),
       blendEnabled: gl.flags[gl.BLEND],
       depthTest: gl.flags[gl.DEPTH_TEST],
@@ -139,6 +142,7 @@ function createGl(options = {}) {
     vao: gl.vao ? gl.vao.id : null,
     tex2d: gl.units[20]['10'] ? gl.units[20]['10'].id : null,
     texArray: gl.units[20]['11'] ? gl.units[20]['11'].id : null,
+    tex2d1: gl.units[21]['10'] ? gl.units[21]['10'].id : null,
   });
   return gl;
 }
@@ -208,12 +212,12 @@ function createHarness(options = {}) {
     document: { hidden: false },
     performance: { now: () => 1000 },
     window: { Renderer: FakeRenderer, Game: FakeGame, devicePixelRatio: 1, game: null },
-    cfg: { bladeSlash: false, bladeSlashColor: '#FFFFFF', playerHighlight: false, playerHighlightGlow: false },
+    cfg: { bladeSlash: false, bladeSlashColor: '#FFFFFF', bladeSlashGlow: false, bladeSlashGlowSize: 8, playerHighlight: false, playerHighlightGlow: false },
   };
   vm.runInContext(source + highlightSource + `
     globalThis.api = {
       bladeOutlineColor, updateBladeSlash, installBladeSlashHooks, updatePlayerHighlight,
-      bladeOutlineRadius,
+      bladeOutlineRadius, bladeOutlineGlowSize, bladeOutlineGlowRadius,
     };
   `, vm.createContext(context));
   return {
@@ -305,6 +309,9 @@ check('enabled outline renders one mask pass and one 2D silhouette outline outsi
   assert(Math.abs(pass.uniforms.u_color[1] - 0x80 / 255) < 1e-6);
   assert.equal(pass.uniforms.u_color[2], 0);
   assert.equal(pass.uniforms.u_opacity[0], 0.85);
+  assert.equal(pass.uniforms.u_glow[0], 0);
+  assert.equal(pass.uniforms.u_glowOpacity[0], 0.9);
+  assert.equal(pass.texture1, h.log.textures[0]);
   assert.equal(pass.blendEnabled, true);
   assert.equal(pass.blend.join(','), [h.gl.SRC_ALPHA, h.gl.ONE_MINUS_SRC_ALPHA, h.gl.SRC_ALPHA, h.gl.ONE_MINUS_SRC_ALPHA].join(','));
   assert.equal(pass.depthTest, false);
@@ -438,6 +445,101 @@ check('invalid colors fall back to white and shader or GL failures stay harmless
   noGl.FakeGame.prototype.drawHand.call(plainGame);
   assert.equal(noGl.calls.model.length, 1);
   assert.equal(noGl.calls.mesh.length, 1);
+});
+
+check('glow option adds separable blur passes and size controls blur spread', () => {
+  const h = createHarness();
+  h.api.updateBladeSlash();
+  h.cfg.bladeSlash = true;
+  h.cfg.bladeSlashGlow = true;
+  h.cfg.bladeSlashGlowSize = 8;
+  const before = h.gl.snapshot();
+  const game = new h.FakeGame();
+  game.drawHand();
+  assert.equal(h.log.framebuffers.length, 3);
+  assert.equal(h.log.textures.length, 3);
+  assert.equal(h.gl.programLinks, 2);
+  assert.equal(h.log.draws.length, 3);
+  const horizontal = h.log.draws[0], vertical = h.log.draws[1], composite = h.log.draws[2];
+  assert.equal(horizontal.mode, h.gl.TRIANGLES);
+  assert.notEqual(horizontal.fb, h.gl.mainFbo);
+  assert.notEqual(vertical.fb, h.gl.mainFbo);
+  assert.notEqual(horizontal.fb, vertical.fb);
+  assert.equal(horizontal.texture, h.log.textures[0]);
+  assert.equal(vertical.texture, horizontal.fb.tex);
+  assert.equal(horizontal.uniforms.u_tex[0], 0);
+  assert.equal(horizontal.uniforms.u_uvScale[0], 1 / 640);
+  assert.equal(horizontal.uniforms.u_uvScale[1], 1 / 360);
+  assert.equal(horizontal.uniforms.u_step[0], (8 / 6) / 1280);
+  assert.equal(horizontal.uniforms.u_step[1], 0);
+  assert.equal(vertical.uniforms.u_uvScale[0], 1 / 640);
+  assert.equal(vertical.uniforms.u_uvScale[1], 1 / 360);
+  assert.equal(vertical.uniforms.u_step[0], 0);
+  assert.equal(vertical.uniforms.u_step[1], (8 / 6) / 720);
+  assert.equal(composite.fb, h.gl.mainFbo);
+  assert.equal(composite.texture, h.log.textures[0]);
+  assert.equal(composite.uniforms.u_glow[0], 1);
+  assert.equal(composite.uniforms.u_glowOpacity[0], 0.9);
+  assert.equal(composite.texture1, vertical.fb.tex);
+  assert.equal(h.gl.snapshot(), before);
+  assert.equal(game.renderer.vp, h.worldVp);
+  assert.deepEqual(game.renderer.camPos, [1, 2, 3]);
+  assert.equal(game.renderer.fxOn, true);
+  game.drawHand();
+  assert.equal(h.log.framebuffers.length, 3);
+  assert.equal(h.log.textures.length, 3);
+  assert.equal(h.gl.programLinks, 2);
+  assert.equal(h.log.draws.length, 6);
+  assert.equal(h.log.draws[3].uniforms.u_step[0], (8 / 6) / 1280);
+  h.cfg.bladeSlashGlowSize = 16;
+  game.drawHand();
+  assert.equal(h.log.draws.length, 9);
+  assert.equal(h.log.draws[6].uniforms.u_step[0], (16 / 6) / 1280);
+  assert.equal(h.log.draws[7].uniforms.u_step[1], (16 / 6) / 720);
+  h.cfg.bladeSlashGlow = false;
+  game.drawHand();
+  assert.equal(h.log.draws.length, 10);
+  assert.equal(h.log.draws[9].uniforms.u_glow[0], 0);
+  assert.equal(h.log.draws[9].texture1, h.log.textures[0]);
+  assert.equal(h.log.framebuffers.length, 3);
+  assert.equal(h.gl.snapshot(), before);
+});
+
+check('glow buffers resize with the canvas and glow size stays in range', () => {
+  const h = createHarness();
+  h.api.updateBladeSlash();
+  h.cfg.bladeSlash = true;
+  h.cfg.bladeSlashGlow = true;
+  h.cfg.bladeSlashGlowSize = 12.6;
+  assert.equal(h.api.bladeOutlineGlowSize(), 13);
+  h.cfg.bladeSlashGlowSize = 99;
+  assert.equal(h.api.bladeOutlineGlowSize(), 24);
+  h.cfg.bladeSlashGlowSize = -3;
+  assert.equal(h.api.bladeOutlineGlowSize(), 1);
+  h.cfg.bladeSlashGlowSize = 'bad';
+  assert.equal(h.api.bladeOutlineGlowSize(), 8);
+  assert.equal(h.api.bladeOutlineGlowRadius(720), 8);
+  assert.equal(h.api.bladeOutlineGlowRadius(1440), 16);
+  assert.equal(h.api.bladeOutlineGlowRadius(360), 4);
+  h.cfg.bladeSlashGlowSize = 8;
+  const game = new h.FakeGame();
+  game.drawHand();
+  assert.equal(h.log.framebuffers.length, 3);
+  assert.equal(h.log.textures.length, 3);
+  game.renderer.canvas.width = 640;
+  game.renderer.canvas.height = 360;
+  game.drawHand();
+  assert.equal(h.log.framebuffers.length, 6);
+  assert.equal(h.log.textures.length, 6);
+  for (const old of h.log.framebuffers.slice(0, 3)) assert.equal(old.deleted, true);
+  for (const old of h.log.textures.slice(0, 3)) assert.equal(old.deleted, true);
+  const horizontal = h.log.draws[3], vertical = h.log.draws[4], composite = h.log.draws[5];
+  assert.equal(horizontal.uniforms.u_uvScale[0], 1 / 320);
+  assert.equal(horizontal.uniforms.u_uvScale[1], 1 / 180);
+  assert.equal(horizontal.uniforms.u_step[0], (4 / 6) / 640);
+  assert.equal(vertical.uniforms.u_step[1], (4 / 6) / 360);
+  assert.equal(composite.fb, h.gl.mainFbo);
+  assert.equal(composite.texture1, vertical.fb.tex);
 });
 
 console.log('All ' + checks + ' blade outline checks passed.');

@@ -2,7 +2,7 @@
   const CONFIG_ALLOWED_KEYS = new Set([
     'watermark', 'arraylist', 'performance', 'performanceBoost', 'viewFov', 'renderDistance', 'customSkin', 'customSkinSlim',
     'horizontalSensitivity',
-    'bladeSlash', 'bladeSlashColor', 'playerHighlight', 'playerHighlightPlayerColor', 'playerHighlightTeammateColor', 'playerHighlightBotColor',
+    'bladeSlash', 'bladeSlashColor', 'bladeSlashGlow', 'bladeSlashGlowSize', 'playerHighlight', 'playerHighlightPlayerColor', 'playerHighlightTeammateColor', 'playerHighlightBotColor',
     'playerHighlightExcludeSelf', 'playerHighlightGlow', 'noFireShake',
     'aimAssist', 'raidFeedToChat',
     'targetHud',
@@ -30,6 +30,8 @@
     customSkinSlim: 'Classic',
     bladeSlash: false,
     bladeSlashColor: '#FFFFFF',
+    bladeSlashGlow: false,
+    bladeSlashGlowSize: 8,
     playerHighlight: false,
     playerHighlightPlayerColor: '#FFFFFF',
     playerHighlightTeammateColor: '#55FF55',
@@ -59,6 +61,9 @@
   if (typeof cfg.bladeSlash !== 'boolean') cfg.bladeSlash = false;
   if (typeof cfg.bladeSlashColor !== 'string' || !/^#[0-9a-f]{6}$/i.test(cfg.bladeSlashColor)) cfg.bladeSlashColor = '#FFFFFF';
   cfg.bladeSlashColor = cfg.bladeSlashColor.toUpperCase();
+  if (typeof cfg.bladeSlashGlow !== 'boolean') cfg.bladeSlashGlow = false;
+  if (typeof cfg.bladeSlashGlowSize !== 'number' || !Number.isFinite(cfg.bladeSlashGlowSize)) cfg.bladeSlashGlowSize = 8;
+  cfg.bladeSlashGlowSize = Math.round(Math.max(1, Math.min(24, cfg.bladeSlashGlowSize)));
   if (typeof cfg.playerHighlight !== 'boolean') cfg.playerHighlight = false;
   for (const key of ['playerHighlightPlayerColor', 'playerHighlightTeammateColor', 'playerHighlightBotColor']) {
     if (typeof cfg[key] !== 'string' || !/^#[0-9a-f]{6}$/i.test(cfg[key])) cfg[key] = key === 'playerHighlightTeammateColor' ? '#55FF55' : '#FFFFFF';

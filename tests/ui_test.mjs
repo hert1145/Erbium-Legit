@@ -59,7 +59,7 @@ check('defaults contain only the retained interface settings', () => {
   const defaults = {
     watermark: true, arraylist: true, performance: false, performanceBoost: false, horizontalSensitivity: 100, viewFov: 0, renderDistance: 0,
     customSkin: false, customSkinSlim: 'Classic',
-    bladeSlash: false, bladeSlashColor: '#FFFFFF',
+    bladeSlash: false, bladeSlashColor: '#FFFFFF', bladeSlashGlow: false, bladeSlashGlowSize: 8,
     playerHighlight: false, playerHighlightPlayerColor: '#FFFFFF', playerHighlightTeammateColor: '#55FF55', playerHighlightBotColor: '#FFFFFF',
     playerHighlightExcludeSelf: false, playerHighlightGlow: false,
     targetHud: false, noFireShake: false, aimAssist: false, raidFeedToChat: false, guiScale: 1, panel: true,
@@ -88,13 +88,13 @@ check('defaults contain only the retained interface settings', () => {
   assert.deepEqual([...api.GUI_CATS], ['Render', 'Legit', 'Misc']);
   assert.deepEqual(plain(api.GUI_ITEMS.map(item => item.key)), [
     'watermark', 'arraylist', 'performance', 'performanceBoost', 'viewFov', 'renderDistance', 'customSkin', 'customSkinSlim',
-    'customSkinFile', 'customSkinClear', 'bladeSlash', 'bladeSlashColor', 'playerHighlight',
+    'customSkinFile', 'customSkinClear', 'bladeSlash', 'bladeSlashColor', 'bladeSlashGlow', 'bladeSlashGlowSize', 'playerHighlight',
     'playerHighlightPlayerColor', 'playerHighlightTeammateColor', 'playerHighlightBotColor',
     'playerHighlightExcludeSelf', 'playerHighlightGlow', 'targetHud', 'noFireShake', 'aimAssist', 'guiScale', 'horizontalSensitivity', 'chinese', 'raidFeedToChat', 'binds',
   ]);
   assert.deepEqual(plain(api.MODULE_GROUPS), {
     customSkin: ['customSkinSlim', 'customSkinFile', 'customSkinClear'],
-    bladeSlash: ['bladeSlashColor'],
+    bladeSlash: ['bladeSlashColor', 'bladeSlashGlow', 'bladeSlashGlowSize'],
     playerHighlight: ['playerHighlightPlayerColor', 'playerHighlightTeammateColor', 'playerHighlightBotColor', 'playerHighlightExcludeSelf', 'playerHighlightGlow'],
   });
   assert.deepEqual(plain(api.moduleEntries().map(item => item.key)),
@@ -131,6 +131,7 @@ check('retained UI items have matching bilingual metadata without removed featur
   assert.equal(api.translate('Bot Color', true), '人机颜色');
   assert.equal(api.translate('Exclude Self', true), '排除自己');
   assert.equal(api.translate('Glow', true), '发光');
+  assert.equal(api.translate('Glow Size', true), '发光大小');
   assert.equal(api.translate('TargetHUD', true), '目标信息');
   assert.equal(api.translate('No Fire Shake', true), '开枪无抖动');
   assert.equal(api.translate('Target Assist', true), '辅助瞄准');
@@ -160,6 +161,12 @@ check('range metadata and normalization cover View FOV and GUI Scale', () => {
   assert.equal(api.normalizeSettings({ horizontalSensitivity: 50 }).horizontalSensitivity, 50);
   assert.equal(api.normalizeSettings({ horizontalSensitivity: -1 }).horizontalSensitivity, 0);
   assert.equal(api.normalizeSettings({ horizontalSensitivity: 150 }).horizontalSensitivity, 100);
+  const glowSize = api.GUI_ITEMS.find(item => item.key === 'bladeSlashGlowSize');
+  assert.deepEqual([glowSize.cat, glowSize.kind, glowSize.min, glowSize.max, glowSize.step], ['Render', 'range', 1, 24, 1]);
+  assert.equal(api.normalizeSettings({ bladeSlashGlowSize: 12 }).bladeSlashGlowSize, 12);
+  assert.equal(api.normalizeSettings({ bladeSlashGlowSize: 0 }).bladeSlashGlowSize, 1);
+  assert.equal(api.normalizeSettings({ bladeSlashGlowSize: 99 }).bladeSlashGlowSize, 24);
+  assert.throws(() => api.normalizeSettings({ bladeSlashGlowSize: '12' }), /Invalid bladeSlashGlowSize/);
   assert.throws(() => api.normalizeSettings({ viewFov: '95' }), /Invalid viewFov/);
   assert.throws(() => api.normalizeSettings({ renderDistance: '12' }), /Invalid renderDistance/);
   assert.throws(() => api.normalizeSettings({ horizontalSensitivity: '1' }), /Invalid horizontalSensitivity/);
@@ -171,6 +178,8 @@ check('range metadata and normalization cover View FOV and GUI Scale', () => {
   assert.deepEqual(plain(api.normalizeSettings({ bladeSlash: true, bladeSlashColor: '#aabbcc' })), { bladeSlash: true, bladeSlashColor: '#AABBCC' });
   assert.throws(() => api.normalizeSettings({ bladeSlashColor: 'red' }), /Invalid bladeSlashColor/);
   assert.throws(() => api.normalizeSettings({ bladeSlash: 1 }), /Invalid bladeSlash/);
+  assert.deepEqual(plain(api.normalizeSettings({ bladeSlashGlow: true, bladeSlashGlowSize: 15 })), { bladeSlashGlow: true, bladeSlashGlowSize: 15 });
+  assert.throws(() => api.normalizeSettings({ bladeSlashGlow: 1 }), /Invalid bladeSlashGlow/);
   assert.throws(() => api.normalizeSettings({ playerHighlight: 'yes' }), /Invalid playerHighlight/);
   assert.deepEqual(plain(api.normalizeSettings({ playerHighlightPlayerColor: '#aabbcc', playerHighlightTeammateColor: '#334455', playerHighlightBotColor: '#123456' })), { playerHighlightPlayerColor: '#AABBCC', playerHighlightTeammateColor: '#334455', playerHighlightBotColor: '#123456' });
   assert.throws(() => api.normalizeSettings({ playerHighlightPlayerColor: 'red' }), /Invalid playerHighlightPlayerColor/);
@@ -193,7 +202,7 @@ check('range metadata and normalization cover View FOV and GUI Scale', () => {
 
 check('startup repairs invalid fields and prunes removed Legit and cheat settings and bindings', () => {
   const { api, storage } = createHarness({
-    viewFov: 'bad', renderDistance: 'bad', performanceBoost: 'yes', horizontalSensitivity: 'bad', customSkin: 'yes', customSkinSlim: 'Wide', bladeSlash: 'yes', bladeSlashColor: 'red',
+    viewFov: 'bad', renderDistance: 'bad', performanceBoost: 'yes', horizontalSensitivity: 'bad', customSkin: 'yes', customSkinSlim: 'Wide', bladeSlash: 'yes', bladeSlashColor: 'red', bladeSlashGlow: 'yes', bladeSlashGlowSize: 'bad',
     playerHighlight: 'yes', playerHighlightPlayerColor: 'red', playerHighlightTeammateColor: 'blue', playerHighlightBotColor: 123,
     playerHighlightExcludeSelf: 'yes', playerHighlightGlow: 'yes', targetHud: 'yes', noFireShake: 'yes', aimAssist: 'yes', raidFeedToChat: 'yes',
     guiScale: 99, chinese: 'yes', notifications: false,
@@ -208,6 +217,8 @@ check('startup repairs invalid fields and prunes removed Legit and cheat setting
   assert.equal(api.cfg.customSkinSlim, 'Classic');
   assert.equal(api.cfg.bladeSlash, false);
   assert.equal(api.cfg.bladeSlashColor, '#FFFFFF');
+  assert.equal(api.cfg.bladeSlashGlow, false);
+  assert.equal(api.cfg.bladeSlashGlowSize, 8);
   assert.equal(api.cfg.playerHighlight, false);
   assert.equal(api.cfg.playerHighlightPlayerColor, '#FFFFFF');
   assert.equal(api.cfg.playerHighlightTeammateColor, '#55FF55');
@@ -235,6 +246,8 @@ check('startup repairs invalid fields and prunes removed Legit and cheat setting
   assert.equal(createHarness({ renderDistance: 12 }).api.cfg.renderDistance, 12);
   assert.equal(createHarness({ renderDistance: 99 }).api.cfg.renderDistance, 16);
   assert.equal(createHarness({ renderDistance: '12' }).api.cfg.renderDistance, 0);
+  assert.equal(createHarness({ bladeSlashGlowSize: 0 }).api.cfg.bladeSlashGlowSize, 1);
+  assert.equal(createHarness({ bladeSlashGlowSize: 99 }).api.cfg.bladeSlashGlowSize, 24);
   assert.equal(createHarness({ horizontalSensitivity: 0 }).api.cfg.horizontalSensitivity, 0);
   assert.equal(createHarness({ horizontalSensitivity: 9 }).api.cfg.horizontalSensitivity, 9);
   assert.equal(createHarness({}, '{broken json').api.cfg.viewFov, 0);
@@ -275,7 +288,7 @@ check('interface settings persist through save, startup, snapshots and profile i
   const { api, storage } = createHarness();
   const changed = {
     watermark: false, arraylist: false, performance: true, performanceBoost: true, horizontalSensitivity: 75, viewFov: 95, renderDistance: 10, customSkin: true, customSkinSlim: 'Slim',
-    bladeSlash: true, bladeSlashColor: '#FFAA33', playerHighlight: true,
+    bladeSlash: true, bladeSlashColor: '#FFAA33', bladeSlashGlow: true, bladeSlashGlowSize: 14, playerHighlight: true,
     playerHighlightPlayerColor: '#11AAFF', playerHighlightTeammateColor: '#22CC88', playerHighlightBotColor: '#FF2255',
     playerHighlightExcludeSelf: true, playerHighlightGlow: true,
     targetHud: true, noFireShake: true, aimAssist: true, raidFeedToChat: true, guiScale: 1.5,

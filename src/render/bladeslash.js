@@ -1,5 +1,7 @@
   const BLADE_OUTLINE_DEFAULT_COLOR = '#FFFFFF';
   const BLADE_OUTLINE_STRENGTH = 0.85;
+  const BLADE_OUTLINE_GLOW_STRENGTH = 0.9;
+  const BLADE_OUTLINE_VERTEX_SOURCE = '#version 300 es\nout vec2 v_uv;\nvoid main(){ vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); v_uv = p; gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }';
   const bladeOutlineStates = typeof WeakMap === 'function' ? new WeakMap() : null;
   let bladeOutlineColorKey = '';
   let bladeOutlineColorValue = [1, 1, 1];
@@ -14,6 +16,17 @@
     bladeOutlineColorKey = raw;
     bladeOutlineColorValue = [((value >> 16) & 255) / 255, ((value >> 8) & 255) / 255, (value & 255) / 255];
     return bladeOutlineColorValue;
+  }
+
+  function bladeOutlineGlowSize() {
+    const value = Number(cfg.bladeSlashGlowSize);
+    if (!Number.isFinite(value)) return 8;
+    return Math.round(Math.max(1, Math.min(24, value)));
+  }
+
+  function bladeOutlineGlowRadius(height) {
+    const scale = Math.max(0.5, height / 720);
+    return bladeOutlineGlowSize() * scale;
   }
 
   function bladeOutlineCtor(name) {
@@ -58,9 +71,8 @@
   function bladeOutlineProgram(state, gl) {
     if (state.program) return state.program;
     if (!gl || typeof gl.createShader !== 'function' || typeof gl.createProgram !== 'function') return null;
-    const vertexSource = '#version 300 es\nout vec2 v_uv;\nvoid main(){ vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); v_uv = p; gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }';
-    const fragmentSource = '#version 300 es\nprecision highp float;\nuniform sampler2D u_mask;\nuniform vec2 u_texel;\nuniform float u_radius;\nuniform vec3 u_color;\nuniform float u_opacity;\nin vec2 v_uv;\nout vec4 o;\nfloat maskAt(vec2 uv){ if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return 0.0; return texture(u_mask, uv).a; }\nvoid main(){\n  vec2 uv = gl_FragCoord.xy * u_texel;\n  float center = maskAt(uv);\n  float cover = 0.0;\n  for (int i = 0; i < 16; i++) {\n    float a = float(i) * 0.3926990817;\n    vec2 d = vec2(cos(a), sin(a)) * u_radius * u_texel;\n    cover = max(cover, maskAt(uv + d));\n    cover = max(cover, maskAt(uv + d * 0.5));\n  }\n  float alpha = clamp((cover - center) * 1.5, 0.0, 1.0) * u_opacity;\n  if (alpha <= 0.001) discard;\n  o = vec4(u_color, alpha);\n}';
-    const vertex = bladeOutlineShader(gl, gl.VERTEX_SHADER, vertexSource);
+    const fragmentSource = '#version 300 es\nprecision highp float;\nuniform sampler2D u_mask;\nuniform sampler2D u_glowTex;\nuniform vec2 u_texel;\nuniform float u_radius;\nuniform vec3 u_color;\nuniform float u_opacity;\nuniform float u_glow;\nuniform float u_glowOpacity;\nin vec2 v_uv;\nout vec4 o;\nfloat maskAt(vec2 uv){ if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return 0.0; return texture(u_mask, uv).a; }\nvoid main(){\n  vec2 uv = gl_FragCoord.xy * u_texel;\n  float center = maskAt(uv);\n  float cover = 0.0;\n  for (int i = 0; i < 16; i++) {\n    float a = float(i) * 0.3926990817;\n    vec2 d = vec2(cos(a), sin(a)) * u_radius * u_texel;\n    cover = max(cover, maskAt(uv + d));\n    cover = max(cover, maskAt(uv + d * 0.5));\n  }\n  float alpha = clamp((cover - center) * 1.5, 0.0, 1.0) * u_opacity;\n  if (u_glow > 0.5) {\n    float halo = clamp(texture(u_glowTex, uv).a - center, 0.0, 1.0);\n    alpha = clamp(alpha + halo * u_glowOpacity, 0.0, 1.0);\n  }\n  if (alpha <= 0.001) discard;\n  o = vec4(u_color, alpha);\n}';
+    const vertex = bladeOutlineShader(gl, gl.VERTEX_SHADER, BLADE_OUTLINE_VERTEX_SOURCE);
     const fragment = bladeOutlineShader(gl, gl.FRAGMENT_SHADER, fragmentSource);
     if (!vertex || !fragment) return null;
     const program = gl.createProgram();
@@ -71,20 +83,49 @@
     if (gl.getProgramParameter && !gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
     const uniforms = {
       mask: gl.getUniformLocation(program, 'u_mask'),
+      glowTex: gl.getUniformLocation(program, 'u_glowTex'),
       texel: gl.getUniformLocation(program, 'u_texel'),
       radius: gl.getUniformLocation(program, 'u_radius'),
       color: gl.getUniformLocation(program, 'u_color'),
       opacity: gl.getUniformLocation(program, 'u_opacity'),
+      glow: gl.getUniformLocation(program, 'u_glow'),
+      glowOpacity: gl.getUniformLocation(program, 'u_glowOpacity'),
     };
     state.program = { program, uniforms };
     return state.program;
+  }
+
+  function bladeOutlineBlurProgram(state, gl) {
+    if (state.blurProgram) return state.blurProgram;
+    if (!gl || typeof gl.createShader !== 'function' || typeof gl.createProgram !== 'function') return null;
+    const fragmentSource = '#version 300 es\nprecision highp float;\nuniform sampler2D u_tex;\nuniform vec2 u_uvScale;\nuniform vec2 u_step;\nout vec4 o;\nvoid main(){\n  vec2 uv = gl_FragCoord.xy * u_uvScale;\n  float sum = 0.0;\n  float total = 0.0;\n  for (int i = -6; i <= 6; i++) {\n    float fi = float(i);\n    float w = exp(-3.0 * (fi / 6.0) * (fi / 6.0));\n    sum += texture(u_tex, uv + u_step * fi).a * w;\n    total += w;\n  }\n  o = vec4(0.0, 0.0, 0.0, sum / total);\n}';
+    const vertex = bladeOutlineShader(gl, gl.VERTEX_SHADER, BLADE_OUTLINE_VERTEX_SOURCE);
+    const fragment = bladeOutlineShader(gl, gl.FRAGMENT_SHADER, fragmentSource);
+    if (!vertex || !fragment) return null;
+    const program = gl.createProgram();
+    if (!program) return null;
+    gl.attachShader(program, vertex);
+    gl.attachShader(program, fragment);
+    gl.linkProgram(program);
+    if (gl.getProgramParameter && !gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
+    const uniforms = {
+      tex: gl.getUniformLocation(program, 'u_tex'),
+      uvScale: gl.getUniformLocation(program, 'u_uvScale'),
+      step: gl.getUniformLocation(program, 'u_step'),
+    };
+    state.blurProgram = { program, uniforms };
+    return state.blurProgram;
   }
 
   function bladeOutlineState(gl) {
     if (!bladeOutlineStates) return null;
     let state = bladeOutlineStates.get(gl);
     if (!state) {
-      state = { width: 0, height: 0, fbo: null, tex: null, program: null, vao: null };
+      state = {
+        width: 0, height: 0, fbo: null, tex: null, program: null, vao: null,
+        glowWidth: 0, glowHeight: 0, glowFboA: null, glowTexA: null, glowFboB: null, glowTexB: null,
+        blurProgram: null,
+      };
       bladeOutlineStates.set(gl, state);
     }
     return state;
@@ -125,6 +166,55 @@
     return true;
   }
 
+  function bladeOutlineEnsureGlowTarget(state, gl, width, height) {
+    const glowWidth = Math.max(1, Math.ceil(width / 2));
+    const glowHeight = Math.max(1, Math.ceil(height / 2));
+    if (state.glowWidth === glowWidth && state.glowHeight === glowHeight && state.glowFboA && state.glowTexA && state.glowFboB && state.glowTexB) return true;
+    for (const fbo of [state.glowFboA, state.glowFboB]) if (fbo && gl.deleteFramebuffer) { try { gl.deleteFramebuffer(fbo); } catch (error) { } }
+    for (const tex of [state.glowTexA, state.glowTexB]) if (tex && gl.deleteTexture) { try { gl.deleteTexture(tex); } catch (error) { } }
+    state.glowWidth = 0; state.glowHeight = 0;
+    state.glowFboA = null; state.glowTexA = null; state.glowFboB = null; state.glowTexB = null;
+    if (typeof gl.createTexture !== 'function' || typeof gl.createFramebuffer !== 'function') return false;
+    const createPair = () => {
+      const tex = gl.createTexture();
+      const fbo = gl.createFramebuffer();
+      if (!tex || !fbo) return null;
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8 || gl.RGBA, glowWidth, glowHeight, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      let complete = true;
+      try {
+        if (typeof gl.checkFramebufferStatus === 'function' && gl.FRAMEBUFFER_COMPLETE !== undefined) {
+          complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+        }
+      } catch (error) { complete = false; }
+      if (!complete) {
+        if (gl.deleteFramebuffer) { try { gl.deleteFramebuffer(fbo); } catch (error) { } }
+        if (gl.deleteTexture) { try { gl.deleteTexture(tex); } catch (error) { } }
+        return null;
+      }
+      return { fbo, tex };
+    };
+    const first = createPair();
+    const second = first ? createPair() : null;
+    if (!first || !second) {
+      if (first) {
+        if (gl.deleteFramebuffer) { try { gl.deleteFramebuffer(first.fbo); } catch (error) { } }
+        if (gl.deleteTexture) { try { gl.deleteTexture(first.tex); } catch (error) { } }
+      }
+      return false;
+    }
+    state.glowFboA = first.fbo; state.glowTexA = first.tex;
+    state.glowFboB = second.fbo; state.glowTexB = second.tex;
+    state.glowWidth = glowWidth; state.glowHeight = glowHeight;
+    return true;
+  }
+
   function bladeOutlineVao(state, gl) {
     if (state.vao) return state.vao;
     if (typeof gl.createVertexArray === 'function') {
@@ -151,6 +241,7 @@
       activeTexture: null,
       tex2d0: null,
       texArray0: null,
+      tex2d1: null,
       program: null,
       vao: null,
     };
@@ -176,6 +267,10 @@
       gl.activeTexture(gl.TEXTURE0);
       state.tex2d0 = gl.getParameter(gl.TEXTURE_BINDING_2D);
       if (gl.TEXTURE_BINDING_2D_ARRAY !== undefined) state.texArray0 = gl.getParameter(gl.TEXTURE_BINDING_2D_ARRAY);
+      if (gl.TEXTURE1 !== undefined) {
+        gl.activeTexture(gl.TEXTURE1);
+        state.tex2d1 = gl.getParameter(gl.TEXTURE_BINDING_2D);
+      }
       if (state.activeTexture) gl.activeTexture(state.activeTexture);
     } catch (error) { }
     return state;
@@ -207,6 +302,10 @@
       gl.activeTexture(gl.TEXTURE0);
       if (state.tex2d0 !== undefined) gl.bindTexture(gl.TEXTURE_2D, state.tex2d0);
       if (state.texArray0 !== undefined && gl.TEXTURE_2D_ARRAY !== undefined) gl.bindTexture(gl.TEXTURE_2D_ARRAY, state.texArray0);
+      if (state.tex2d1 !== undefined && gl.TEXTURE1 !== undefined) {
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, state.tex2d1);
+      }
       if (state.activeTexture) gl.activeTexture(state.activeTexture);
       if (typeof gl.bindVertexArray === 'function') gl.bindVertexArray(state.vao || null);
       gl.useProgram(state.program || null);
@@ -230,6 +329,7 @@
     if (!state) return false;
     const program = bladeOutlineProgram(state, gl);
     if (!program) return false;
+    const blurProgram = cfg.bladeSlashGlow ? bladeOutlineBlurProgram(state, gl) : null;
     const previousRenderer = {
       vp: renderer.vp,
       camPos: renderer.camPos,
@@ -280,6 +380,36 @@
       renderer.fxOn = previousRenderer.fxOn;
       renderer.shRec = previousRenderer.shRec;
       renderer.shRecOnly = previousRenderer.shRecOnly;
+      let glowActive = false;
+      if (cfg.bladeSlashGlow && blurProgram && bladeOutlineEnsureGlowTarget(state, gl, width, height)) {
+        const glowTap = bladeOutlineGlowRadius(height) / 6;
+        const glowWidth = state.glowWidth, glowHeight = state.glowHeight;
+        gl.disable(gl.SCISSOR_TEST);
+        gl.disable(gl.BLEND);
+        gl.disable(gl.DEPTH_TEST);
+        gl.disable(gl.CULL_FACE);
+        gl.colorMask(true, true, true, true);
+        gl.depthMask(false);
+        gl.viewport(0, 0, glowWidth, glowHeight);
+        gl.bindVertexArray(vao);
+        gl.useProgram(blurProgram.program);
+        gl.uniform1i(blurProgram.uniforms.tex, 0);
+        gl.uniform2f(blurProgram.uniforms.uvScale, 1 / glowWidth, 1 / glowHeight);
+        gl.uniform2f(blurProgram.uniforms.step, glowTap / width, 0);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, state.tex);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, state.glowFboA);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.useProgram(blurProgram.program);
+        gl.uniform1i(blurProgram.uniforms.tex, 0);
+        gl.uniform2f(blurProgram.uniforms.uvScale, 1 / glowWidth, 1 / glowHeight);
+        gl.uniform2f(blurProgram.uniforms.step, 0, glowTap / height);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, state.glowTexA);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, state.glowFboB);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        glowActive = true;
+      }
       gl.bindFramebuffer(gl.FRAMEBUFFER, savedGl.framebuffer || null);
       if (Array.isArray(savedGl.viewport)) gl.viewport(savedGl.viewport[0], savedGl.viewport[1], savedGl.viewport[2], savedGl.viewport[3]);
       if (savedGl.scissor) gl.enable(gl.SCISSOR_TEST); else gl.disable(gl.SCISSOR_TEST);
@@ -291,13 +421,21 @@
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.useProgram(program.program);
       gl.uniform1i(program.uniforms.mask, 0);
+      gl.uniform1i(program.uniforms.glowTex, 1);
       gl.uniform2f(program.uniforms.texel, 1 / width, 1 / height);
       gl.uniform1f(program.uniforms.radius, bladeOutlineRadius(height));
       const color = bladeOutlineColor();
       gl.uniform3f(program.uniforms.color, color[0], color[1], color[2]);
       gl.uniform1f(program.uniforms.opacity, BLADE_OUTLINE_STRENGTH);
+      gl.uniform1f(program.uniforms.glow, glowActive ? 1 : 0);
+      gl.uniform1f(program.uniforms.glowOpacity, BLADE_OUTLINE_GLOW_STRENGTH);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, state.tex);
+      if (gl.TEXTURE1 !== undefined) {
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, glowActive ? state.glowTexB : state.tex);
+        gl.activeTexture(gl.TEXTURE0);
+      }
       gl.bindVertexArray(vao);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       return true;

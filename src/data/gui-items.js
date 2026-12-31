@@ -17,6 +17,8 @@
     "customSkinClear": ["Clear Custom Skin", "清除自定义皮肤"],
     "bladeSlash": ["Hand Outline", "刀光"],
     "bladeSlashColor": ["Outline Color", "描边颜色"],
+    "bladeSlashGlow": ["Glow", "发光"],
+    "bladeSlashGlowSize": ["Glow Size", "发光大小"],
     "playerHighlight": ["Player Highlight", "人物高亮"],
     "playerHighlightPlayerColor": ["Player Color", "玩家颜色"],
     "playerHighlightTeammateColor": ["Teammate Color", "队友颜色"],
@@ -44,8 +46,10 @@
     "customSkinSlim": ["Selects the classic 4-pixel-arm model or the slim 3-pixel-arm (Alex) model for the custom skin.", "设置自定义皮肤使用的模型：Classic 为 4 像素宽手臂，Slim 为 3 像素宽手臂（Alex）。"],
     "customSkinFile": ["Opens a local PNG picker. Minecraft skins must be 64x64 or legacy 64x32, and the image stays in this browser only.", "打开本地 PNG 选择器；Minecraft 皮肤需为 64×64 或旧版 64×32，图片只保存在当前浏览器中。"],
     "customSkinClear": ["Removes the saved local custom skin and restores your normal game appearance.", "删除本地保存的自定义皮肤，恢复正常游戏外观。"],
-    "bladeSlash": ["Draws a single 2D silhouette outline around your first-person hand and held item as seen in your view, without outlining interior gun parts. Only you see it; it adds no fake sword blocking and never changes attacks or hand behavior.", "仅在第一人称视角下沿手臂与手持物品的整体外轮廓绘制 2D 描边，不会描出枪械内部结构；仅本机可见，不添加假防砍，也不改变攻击或手持行为。"],
-    "bladeSlashColor": ["Color of the 2D outline around your first-person hand and held item.", "设置第一人称手臂与手持物品 2D 描边的颜色。"],
+    "bladeSlash": ["Draws a single 2D silhouette outline around your first-person hand and held item as seen in your view, without outlining interior gun parts, with an optional colored glow. Only you see it; it adds no fake sword blocking and never changes attacks or hand behavior.", "仅在第一人称视角下沿手臂与手持物品的整体外轮廓绘制 2D 描边，不会描出枪械内部结构，并可选添加彩色发光；仅本机可见，不添加假防砍，也不改变攻击或手持行为。"],
+    "bladeSlashColor": ["Color of the 2D outline and glow around your first-person hand and held item.", "设置第一人称手臂与手持物品 2D 描边与发光的颜色。"],
+    "bladeSlashGlow": ["Adds a soft colored glow around the 2D outline of your first-person hand and held item.", "为第一人称手臂与手持物品的 2D 描边添加柔和彩色光晕。"],
+    "bladeSlashGlowSize": ["Adjusts the size of the hand outline glow halo.", "调整刀光发光光晕的大小。"],
     "playerHighlight": ["Replaces highlighted player, teammate and bot skins with a chosen solid color so they stand out. Only you can see it; equipment and gameplay are unchanged.", "将高亮玩家、队友与人机角色的全身皮肤替换为指定纯色，便于辨认；仅本机可见，不改变装备或战斗属性。"],
     "playerHighlightPlayerColor": ["Solid color applied to highlighted non-teammate players, including yourself when not excluded.", "高亮非队友真人玩家时替换的纯色；未排除自己时也用于自己。"],
     "playerHighlightTeammateColor": ["Solid color applied to highlighted teammates.", "高亮队友时替换的纯色。"],
@@ -74,6 +78,8 @@
     { cat: 'Render', key: 'customSkinClear', label: 'Clear Custom Skin', kind: 'action', onClick: clearCustomSkin },
     { cat: 'Render', key: 'bladeSlash', label: 'Hand Outline' },
     { cat: 'Render', key: 'bladeSlashColor', label: 'Outline Color', kind: 'color' },
+    { cat: 'Render', key: 'bladeSlashGlow', label: 'Glow' },
+    { cat: 'Render', key: 'bladeSlashGlowSize', label: 'Glow Size', kind: 'range', min: 1, max: 24, step: 1 },
     { cat: 'Render', key: 'playerHighlight', label: 'Player Highlight' },
     { cat: 'Render', key: 'playerHighlightPlayerColor', label: 'Player Color', kind: 'color' },
     { cat: 'Render', key: 'playerHighlightTeammateColor', label: 'Teammate Color', kind: 'color' },
@@ -100,7 +106,7 @@
   const GUI_CATS = ['Render', 'Legit', 'Misc'];
 
   const RISE_THEMES = [{"id":"AUBERGINE","name":"Aubergine","colors":[[170,7,107],[97,4,95]],"keys":["PURPLE","RED"],"rainbow":false},{"id":"AQUA","name":"Aqua","colors":[[185,250,255],[79,199,200]],"keys":["AQUA"],"rainbow":false},{"id":"BANANA","name":"Banana","colors":[[253,236,177],[255,255,255]],"keys":["YELLOW"],"rainbow":false},{"id":"BLEND","name":"Blend","colors":[[71,148,253],[71,253,160]],"keys":["AQUA","LIME"],"rainbow":false},{"id":"BLOSSOM","name":"Blossom","colors":[[226,208,249],[49,119,115]],"keys":["PINK","GRAY"],"rainbow":false},{"id":"BUBBLEGUM","name":"Bubblegum","colors":[[243,145,216],[152,165,243]],"keys":["PINK","PURPLE"],"rainbow":false},{"id":"CANDY_CANE","name":"Candy Cane","colors":[[255,0,0],[255,255,255]],"keys":["RED"],"rainbow":false},{"id":"CHERRY","name":"Cherry","colors":[[187,55,125],[251,211,233]],"keys":["RED","PURPLE","PINK"],"rainbow":false},{"id":"CHRISTMAS","name":"Christmas","colors":[[255,64,64],[255,255,255],[64,255,64]],"keys":["RED","LIME"],"rainbow":false},{"id":"CORAL","name":"Coral","colors":[[244,168,150],[52,133,151]],"keys":["PINK","ORANGE","DARK_BLUE"],"rainbow":false},{"id":"DIGITAL_HORIZON","name":"Digital Horizon","colors":[[95,195,228],[229,93,135]],"keys":["AQUA","RED","PINK"],"rainbow":false},{"id":"EXPRESS","name":"Express","colors":[[173,83,137],[60,16,83]],"keys":["PURPLE","PINK"],"rainbow":false},{"id":"LIME_WATER","name":"Lime Water","colors":[[18,255,247],[179,255,171]],"keys":["AQUA","LIME"],"rainbow":false},{"id":"LUSH","name":"Lush","colors":[[168,224,99],[86,171,47]],"keys":["LIME","DARK_GREEN"],"rainbow":false},{"id":"HALOGEN","name":"Halogen","colors":[[255,65,108],[255,75,43]],"keys":["RED","ORANGE"],"rainbow":false},{"id":"HYPER","name":"Hyper","colors":[[236,110,173],[52,148,230]],"keys":["PINK","DARK_BLUE","AQUA"],"rainbow":false},{"id":"MAGIC","name":"Magic","colors":[[74,0,224],[142,45,226]],"keys":["DARK_BLUE","PURPLE"],"rainbow":false},{"id":"MAY","name":"May","colors":[[238,79,238],[253,219,245]],"keys":["PINK","PURPLE"],"rainbow":false},{"id":"ORANGE_JUICE","name":"Orange Juice","colors":[[252,74,26],[247,183,51]],"keys":["ORANGE","YELLOW"],"rainbow":false},{"id":"PASTEL","name":"Pastel","colors":[[243,155,178],[207,196,243]],"keys":["PINK"],"rainbow":false},{"id":"PUMPKIN","name":"Pumpkin","colors":[[241,166,98],[255,216,169],[227,139,42]],"keys":["ORANGE"],"rainbow":false},{"id":"SATIN","name":"Satin","colors":[[215,60,67],[140,23,39]],"keys":["RED"],"rainbow":false},{"id":"SNOWY_SKY","name":"Snowy Sky","colors":[[1,171,179],[234,234,234],[18,232,232]],"keys":["AQUA","GRAY"],"rainbow":false},{"id":"STEEL_FADE","name":"Steel Fade","colors":[[66,134,244],[55,59,68]],"keys":["DARK_BLUE","GRAY"],"rainbow":false},{"id":"SUNDAE","name":"Sundae","colors":[[206,74,126],[122,44,77]],"keys":["PINK","PURPLE","RED"],"rainbow":false},{"id":"SUNKIST","name":"Sunkist","colors":[[242,201,76],[242,153,74]],"keys":["YELLOW","ORANGE"],"rainbow":false},{"id":"WATER","name":"Water","colors":[[12,232,199],[12,163,232]],"keys":["AQUA","DARK_BLUE"],"rainbow":false},{"id":"LEGACY","name":"Legacy","colors":[[112,206,255],[112,206,255]],"keys":["AQUA","DARK_BLUE"],"rainbow":false},{"id":"WINTER","name":"Winter","colors":[[255,255,255],[255,255,255]],"keys":["GRAY","GRAY"],"rainbow":false},{"id":"PEONY","name":"Peony","colors":[[226,208,249],[207,171,255]],"keys":["PINK","GRAY"],"rainbow":false},{"id":"SHADOW","name":"Shadow","colors":[[97,131,255],[206,212,255]],"keys":["AQUA"],"rainbow":false},{"id":"WOOD","name":"Wood","colors":[[79,109,81],[170,139,87],[240,235,206]],"keys":["DARK_GREEN"],"rainbow":false},{"id":"CREIDA","name":"Creida","colors":[[158,167,228],[54,57,78]],"keys":["GRAY"],"rainbow":false},{"id":"CREIDA_TWO","name":"Creida Two","colors":[[154,202,235],[88,130,161]],"keys":["GRAY"],"rainbow":false},{"id":"GOTHIC","name":"Gothic","colors":[[31,30,30],[196,190,190]],"keys":["GRAY"],"rainbow":false},{"id":"SEN","name":"Rue","colors":[[234,118,176],[31,30,30]],"keys":["PINK"],"rainbow":false},{"id":"PURPLE","name":"Purple","colors":[[82,67,145],[117,95,207]],"keys":[],"rainbow":false},{"id":"TEST","name":"Rainbow","colors":[],"keys":[],"rainbow":true},{"id":"NORD","name":"Nord","colors":[[143,188,187],[163,190,140],[236,239,244]],"keys":["AQUA","GRAY"],"rainbow":false}];
-  const FACTORY_CONFIG = { watermark: true, arraylist: true, performance: false, performanceBoost: false, horizontalSensitivity: 100, viewFov: 0, renderDistance: 0, customSkin: false, customSkinSlim: 'Classic', bladeSlash: false, bladeSlashColor: '#FFFFFF', playerHighlight: false, playerHighlightPlayerColor: '#FFFFFF', playerHighlightTeammateColor: '#55FF55', playerHighlightBotColor: '#FFFFFF', playerHighlightExcludeSelf: false, playerHighlightGlow: false, targetHud: false, noFireShake: false, aimAssist: false, raidFeedToChat: false, guiScale: 1, panel: true, keys: { panel: 'ShiftRight' } };
+  const FACTORY_CONFIG = { watermark: true, arraylist: true, performance: false, performanceBoost: false, horizontalSensitivity: 100, viewFov: 0, renderDistance: 0, customSkin: false, customSkinSlim: 'Classic', bladeSlash: false, bladeSlashColor: '#FFFFFF', bladeSlashGlow: false, bladeSlashGlowSize: 8, playerHighlight: false, playerHighlightPlayerColor: '#FFFFFF', playerHighlightTeammateColor: '#55FF55', playerHighlightBotColor: '#FFFFFF', playerHighlightExcludeSelf: false, playerHighlightGlow: false, targetHud: false, noFireShake: false, aimAssist: false, raidFeedToChat: false, guiScale: 1, panel: true, keys: { panel: 'ShiftRight' } };
   const UI_DEFAULTS = {
     theme: 'BLEND', chinese: false, configAutoSave: true, notifications: true, notificationDuration: 3000, notificationPosition: 'Rise',
     arrayBackground: true, arraySidebar: true, arrayGlow: true, arrayShadow: true,
@@ -119,7 +125,7 @@
   }
   const MODULE_GROUPS = {
     customSkin: ['customSkinSlim', 'customSkinFile', 'customSkinClear'],
-    bladeSlash: ['bladeSlashColor'],
+    bladeSlash: ['bladeSlashColor', 'bladeSlashGlow', 'bladeSlashGlowSize'],
     playerHighlight: ['playerHighlightPlayerColor', 'playerHighlightTeammateColor', 'playerHighlightBotColor', 'playerHighlightExcludeSelf', 'playerHighlightGlow'],
   };
   let risePageRefresh = null;

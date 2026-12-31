@@ -421,12 +421,24 @@ async function run() {
         color.value = '#ff8800'; color.dispatchEvent(new Event('input', { bubbles: true }));
         assert(uiBrowserTest.cfg.bladeSlashColor === '#FF8800', 'outline color did not update');
         assert(JSON.parse(localStorage.getItem('pe_assist_cfg_v1')).bladeSlashColor === '#FF8800', 'outline color was not persisted');
+        const glowToggle = slashCard.querySelector('[data-key="bladeSlashGlow"]');
+        const glowSize = slashCard.querySelector('[data-key="bladeSlashGlowSize"] input[type="number"]');
+        assert(glowToggle && glowSize, 'hand outline glow controls missing');
+        click(glowToggle);
+        assert(uiBrowserTest.cfg.bladeSlashGlow === true, 'hand outline glow did not enable');
+        assert(JSON.parse(localStorage.getItem('pe_assist_cfg_v1')).bladeSlashGlow === true, 'hand outline glow was not persisted');
+        glowSize.value = '12'; glowSize.dispatchEvent(new Event('change', { bubbles: true }));
+        assert(uiBrowserTest.cfg.bladeSlashGlowSize === 12, 'hand outline glow size did not update');
+        assert(JSON.parse(localStorage.getItem('pe_assist_cfg_v1')).bladeSlashGlowSize === 12, 'hand outline glow size was not persisted');
+        click(glowToggle);
+        glowSize.value = '8'; glowSize.dispatchEvent(new Event('change', { bubbles: true }));
+        assert(uiBrowserTest.cfg.bladeSlashGlow === false && uiBrowserTest.cfg.bladeSlashGlowSize === 8, 'hand outline glow controls did not reset');
         const head = slashCard.querySelector('.pe-mod-head');
         click(head);
         assert(uiBrowserTest.cfg.bladeSlash === true && slashCard.dataset.on === '1', 'hand outline did not enable');
         click(head);
         assert(uiBrowserTest.cfg.bladeSlash === false && slashCard.dataset.on === '0', 'hand outline did not disable');
-        assert(JSON.stringify(uiBrowserTest.MODULE_GROUPS.bladeSlash) === JSON.stringify(['bladeSlashColor']), 'hand outline must expose only its color setting');
+        assert(JSON.stringify(uiBrowserTest.MODULE_GROUPS.bladeSlash) === JSON.stringify(['bladeSlashColor', 'bladeSlashGlow', 'bladeSlashGlowSize']), 'hand outline settings mismatch');
         assert(!slashCard.querySelector('[data-key="blockMode"], [data-key="swingSpeed"], [data-key="blocking"]'), 'fake block or swing options must not be added');
       });
 
@@ -435,10 +447,10 @@ async function run() {
         const mainFbo = { id: 'main' };
         const gameProgram = { id: 'game-program' };
         const gameVao = { id: 'game-vao' };
-        const units = { 20: { 10: null, 11: null } };
+        const units = { 20: { 10: null, 11: null }, 21: { 10: null, 11: null } };
         const gl = {
           BLEND: 1, DEPTH_TEST: 2, SCISSOR_TEST: 3, CULL_FACE: 4,
-          TEXTURE_2D: 10, TEXTURE_2D_ARRAY: 11, TEXTURE0: 20,
+          TEXTURE_2D: 10, TEXTURE_2D_ARRAY: 11, TEXTURE0: 20, TEXTURE1: 21,
           TEXTURE_MIN_FILTER: 30, TEXTURE_MAG_FILTER: 31, TEXTURE_WRAP_S: 32, TEXTURE_WRAP_T: 33,
           LINEAR: 40, CLAMP_TO_EDGE: 41, RGBA: 50, RGBA8: 51, UNSIGNED_BYTE: 52,
           VERTEX_SHADER: 60, FRAGMENT_SHADER: 61, COMPILE_STATUS: 62, LINK_STATUS: 63,
@@ -565,6 +577,8 @@ async function run() {
         try {
           uiBrowserTest.cfg.bladeSlash = false;
           uiBrowserTest.cfg.bladeSlashColor = '#FFFFFF';
+          uiBrowserTest.cfg.bladeSlashGlow = false;
+          uiBrowserTest.cfg.bladeSlashGlowSize = 8;
           uiBrowserTest.updateBladeSlash();
           const offGame = new FakeGame();
           offGame.drawHand();
@@ -599,9 +613,18 @@ async function run() {
           onGame.drawHandStack();
           assert(calls.model.length === 4 && calls.mesh.length === 2 && calls.draws.length === 2, 'drawHandStack must be outlined too');
           assert(calls.fbos === 1 && calls.textures === 1, 'mask target must be cached');
+          uiBrowserTest.cfg.bladeSlashGlow = true;
+          uiBrowserTest.cfg.bladeSlashGlowSize = 16;
+          onGame.drawHand();
+          assert(calls.draws.length === 5, 'glow must add horizontal blur, vertical blur and composited outline passes');
+          assert(calls.fbos === 3 && calls.textures === 3, 'glow buffers must be created once and cached');
+          assert(calls.draws[2].fb !== mainFbo && calls.draws[3].fb !== mainFbo && calls.draws[2].fb !== calls.draws[3].fb, 'blur passes must use offscreen glow targets');
+          assert(calls.draws[4].fb === mainFbo && gl.fbo === mainFbo && gl.program === gameProgram && gl.vao === gameVao, 'glow passes must restore the main target and state');
+          assert(onGame.renderer.vp === worldVp && JSON.stringify(onGame.renderer.camPos) === '[1,2,3]' && onGame.renderer.fxOn === true, 'renderer state must stay restored after glow');
         } finally {
           window.Renderer = previousRenderer; window.Game = previousGame;
           uiBrowserTest.cfg.bladeSlash = false; uiBrowserTest.cfg.bladeSlashColor = '#FFFFFF';
+          uiBrowserTest.cfg.bladeSlashGlow = false; uiBrowserTest.cfg.bladeSlashGlowSize = 8;
         }
       });
 
