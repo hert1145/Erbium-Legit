@@ -5,6 +5,7 @@
     'bladeSlash', 'bladeSlashColor', 'bladeSlashGlow', 'bladeSlashGlowSize', 'playerHighlight', 'playerHighlightPlayerColor', 'playerHighlightTeammateColor', 'playerHighlightBotColor',
     'playerHighlightExcludeSelf', 'playerHighlightGlow', 'noFireShake',
     'aimAssist', 'raidFeedToChat',
+    'champions2021',
     'targetHud',
     'guiScale', 'panel', 'keys',
     'theme', 'chinese', 'configAutoSave', 'notifications', 'notificationDuration', 'notificationPosition',
@@ -12,7 +13,7 @@
     'hudWatermarkX', 'hudWatermarkY', 'hudArrayX', 'hudArrayY', 'hudTargetX', 'hudTargetY', 'hudNotificationsX', 'hudNotificationsY', 'hudSnapping',
   ]);
   const CONFIG_BIND_KEYS = new Set([
-    'watermark', 'arraylist', 'performance', 'performanceBoost', 'customSkin', 'bladeSlash', 'playerHighlight', 'noFireShake', 'aimAssist', 'raidFeedToChat', 'targetHud', 'chinese', 'panel',
+    'watermark', 'arraylist', 'performance', 'performanceBoost', 'customSkin', 'bladeSlash', 'playerHighlight', 'noFireShake', 'aimAssist', 'raidFeedToChat', 'champions2021', 'targetHud', 'chinese', 'panel',
   ]);
   const savedCfg = readCfg() || {};
   const savedCfgKeys = savedCfg && typeof savedCfg === 'object' && !Array.isArray(savedCfg) ? savedCfg : {};
@@ -41,6 +42,7 @@
     noFireShake: false,
     aimAssist: false,
     raidFeedToChat: false,
+    champions2021: false,
     targetHud: false,
     guiScale: 1,
     panel: true,
@@ -74,6 +76,7 @@
   if (typeof cfg.noFireShake !== 'boolean') cfg.noFireShake = false;
   if (typeof cfg.aimAssist !== 'boolean') cfg.aimAssist = false;
   if (typeof cfg.raidFeedToChat !== 'boolean') cfg.raidFeedToChat = false;
+  if (typeof cfg.champions2021 !== 'boolean') cfg.champions2021 = false;
   if (typeof cfg.targetHud !== 'boolean') cfg.targetHud = false;
   cfg.keys = { panel: 'ShiftRight' };
   for (const [key, value] of Object.entries(savedKeys)) {

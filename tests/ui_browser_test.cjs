@@ -212,6 +212,7 @@ async function run() {
       playerHighlight: ['Player Highlight', '人物高亮'], targetHud: ['TargetHUD', '目标信息'],
       noFireShake: ['No Fire Shake', '开枪无抖动'], aimAssist: ['Target Assist', '辅助瞄准'],
       raidFeedToChat: ['Kill Feed to Chat', '淘汰信息进聊天栏'],
+      champions2021: ['Champions 2021', '21冠军击杀反馈'],
       horizontalSensitivity: ['Horizontal Sensitivity', '水平灵敏度'],
       guiScale: ['GUI Scale', '菜单缩放'], chinese: ['Chinese', '中文界面'], binds: ['Key Bindings', '按键绑定'],
     };
@@ -250,8 +251,8 @@ async function run() {
 
       click(category('Render'));
       await waitFor(() => category('Render').dataset.active === '1' && card('guiScale').hidden && !card('watermark').hidden && !card('viewFov').hidden, 'Render category');
-      await check('Render exposes only Watermark, ArrayList, Performance, Performance Boost, View FOV, Render Distance, Custom Skin, Hand Outline, Player Highlight, TargetHUD and No Fire Shake', async () => {
-        assert(JSON.stringify(visibleCards()) === JSON.stringify(['watermark', 'arraylist', 'performance', 'performanceBoost', 'viewFov', 'renderDistance', 'customSkin', 'bladeSlash', 'playerHighlight', 'targetHud', 'noFireShake']), 'Render modules mismatch');
+      await check('Render exposes only Watermark, ArrayList, Performance, Performance Boost, View FOV, Render Distance, Custom Skin, Hand Outline, Player Highlight, TargetHUD, No Fire Shake and Champions 2021', async () => {
+        assert(JSON.stringify(visibleCards()) === JSON.stringify(['watermark', 'arraylist', 'performance', 'performanceBoost', 'viewFov', 'renderDistance', 'customSkin', 'bladeSlash', 'playerHighlight', 'targetHud', 'noFireShake', 'champions2021']), 'Render modules mismatch');
         const toggle = card('watermark').querySelector('.pe-mod-head');
         assert(card('watermark').dataset.on === '1' && toggle.getAttribute('aria-pressed') === 'true', 'watermark should start enabled');
         click(toggle);
@@ -977,7 +978,7 @@ async function run() {
         click(category('Search'));
         await waitFor(() => category('Search').dataset.active === '1', 'Search category');
         const search = document.querySelector('.pe-search input');
-        for (const [term, key] of [['Watermark', 'watermark'], ['镜头视野', 'viewFov'], ['渲染距离', 'renderDistance'], ['Render Distance', 'renderDistance'], ['性能优化', 'performanceBoost'], ['Performance Boost', 'performanceBoost'], ['自定义皮肤', 'customSkin'], ['刀光', 'bladeSlash'], ['人物高亮', 'playerHighlight'], ['目标信息', 'targetHud'], ['TargetHUD', 'targetHud'], ['菜单缩放', 'guiScale'], ['功能列表', 'arraylist'], ['中文界面', 'chinese'], ['开枪无抖动', 'noFireShake'], ['Target Assist', 'aimAssist'], ['辅助瞄准', 'aimAssist'], ['淘汰信息进聊天栏', 'raidFeedToChat'], ['Kill Feed to Chat', 'raidFeedToChat'], ['水平灵敏度', 'horizontalSensitivity'], ['Horizontal Sensitivity', 'horizontalSensitivity']]) {
+        for (const [term, key] of [['Watermark', 'watermark'], ['镜头视野', 'viewFov'], ['渲染距离', 'renderDistance'], ['Render Distance', 'renderDistance'], ['性能优化', 'performanceBoost'], ['Performance Boost', 'performanceBoost'], ['自定义皮肤', 'customSkin'], ['刀光', 'bladeSlash'], ['人物高亮', 'playerHighlight'], ['目标信息', 'targetHud'], ['TargetHUD', 'targetHud'], ['菜单缩放', 'guiScale'], ['功能列表', 'arraylist'], ['中文界面', 'chinese'], ['开枪无抖动', 'noFireShake'], ['Target Assist', 'aimAssist'], ['辅助瞄准', 'aimAssist'], ['淘汰信息进聊天栏', 'raidFeedToChat'], ['Kill Feed to Chat', 'raidFeedToChat'], ['21冠军击杀反馈', 'champions2021'], ['Champions 2021', 'champions2021'], ['水平灵敏度', 'horizontalSensitivity'], ['Horizontal Sensitivity', 'horizontalSensitivity']]) {
           search.value = term; search.dispatchEvent(new Event('input', { bubbles: true }));
           assert(JSON.stringify(visibleCards()) === JSON.stringify([key]), term + ' search mismatch');
         }

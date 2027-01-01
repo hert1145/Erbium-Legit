@@ -1,3 +1,5 @@
 * text=auto eol=lf
 snapshots/*.zip binary
 snapshots/*-manifest.json -text
+assets/champions2021/*.png binary
+assets/champions2021/*.ogg binary

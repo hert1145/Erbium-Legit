@@ -29,6 +29,7 @@
     try { updateAimAssist(); } catch (error) {  }
     try { updateHorizontalSensitivity(); } catch (error) {  }
     try { updateRaidFeedToChat(); } catch (error) {  }
+    try { updateChampions2021(now); } catch (error) {  }
     updateHudLayout();
   }
 

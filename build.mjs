@@ -28,6 +28,7 @@ const PARTS = [
   'src/render/customskin.js',
   'src/render/bladeslash.js',
   'src/render/playerhighlight.js',
+  'src/render/champions2021.js',
   'src/render/targethud.js',
   'src/render/noshake.js',
   'src/legit/aimassist.js',
@@ -44,6 +45,20 @@ const TOKENS = [
   ['__FONT_RISE_ICONS__', 'assets/rise-icons.b64'],
 ];
 
+const BINARY_TOKENS = [
+  ['__CHAMPIONS2021_EMBLEM__', 'assets/champions2021/killicon_valorant_champions_2021_emblem.png'],
+  ['__CHAMPIONS2021_FRAME__', 'assets/champions2021/killicon_valorant_base_frame.png'],
+  ['__CHAMPIONS2021_BAR__', 'assets/champions2021/killicon_valorant_champions_2021_bar.png'],
+  ['__CHAMPIONS2021_BASE__', 'assets/champions2021/killicon_valorant_particle_base_t1.png'],
+  ['__CHAMPIONS2021_HERO__', 'assets/champions2021/killicon_valorant_particle_hero_flame.png'],
+  ['__CHAMPIONS2021_SPARKS__', 'assets/champions2021/killicon_valorant_particle_large_sparks.png'],
+  ['__CHAMPIONS2021_SOUND_1__', 'assets/champions2021/valorant_champions2021kill_1.ogg'],
+  ['__CHAMPIONS2021_SOUND_2__', 'assets/champions2021/valorant_champions2021kill_2.ogg'],
+  ['__CHAMPIONS2021_SOUND_3__', 'assets/champions2021/valorant_champions2021kill_3.ogg'],
+  ['__CHAMPIONS2021_SOUND_4__', 'assets/champions2021/valorant_champions2021kill_4.ogg'],
+  ['__CHAMPIONS2021_SOUND_5__', 'assets/champions2021/valorant_champions2021kill_5.ogg'],
+];
+
 const pkg = JSON.parse(readFileSync(join(PROJECT, 'package.json'), 'utf8'));
 const read = relative => readFileSync(join(PROJECT, relative), 'utf8');
 
@@ -52,6 +67,10 @@ bundle = bundle.replace('__GUI_CSS__', read('src/ui/gui.css'));
 for (const [token, asset] of TOKENS) {
   if (!bundle.includes(token)) throw new Error('missing token ' + token);
   bundle = bundle.split(token).join(read(asset));
+}
+for (const [token, asset] of BINARY_TOKENS) {
+  if (!bundle.includes(token)) throw new Error('missing token ' + token);
+  bundle = bundle.split(token).join(readFileSync(join(PROJECT, asset)).toString('base64'));
 }
 bundle = bundle.split('{{version}}').join(pkg.version);
 

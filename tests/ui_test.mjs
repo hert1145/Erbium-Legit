@@ -62,7 +62,7 @@ check('defaults contain only the retained interface settings', () => {
     bladeSlash: false, bladeSlashColor: '#FFFFFF', bladeSlashGlow: false, bladeSlashGlowSize: 8,
     playerHighlight: false, playerHighlightPlayerColor: '#FFFFFF', playerHighlightTeammateColor: '#55FF55', playerHighlightBotColor: '#FFFFFF',
     playerHighlightExcludeSelf: false, playerHighlightGlow: false,
-    targetHud: false, noFireShake: false, aimAssist: false, raidFeedToChat: false, guiScale: 1, panel: true,
+    targetHud: false, noFireShake: false, aimAssist: false, raidFeedToChat: false, champions2021: false, guiScale: 1, panel: true,
     theme: 'BLEND', chinese: false, configAutoSave: true, notifications: true,
     notificationDuration: 3000, notificationPosition: 'Rise',
     arrayBackground: true, arraySidebar: true, arrayGlow: true, arrayShadow: true,
@@ -81,7 +81,7 @@ check('defaults contain only the retained interface settings', () => {
     assert.equal(api.CONFIG_ALLOWED_KEYS.has(key), false, 'whitelist excludes ' + key);
     assert.equal(api.CONFIG_BIND_KEYS.has(key), false, 'bind whitelist excludes ' + key);
   }
-  assert.deepEqual([...api.CONFIG_BIND_KEYS].sort(), ['aimAssist', 'arraylist', 'bladeSlash', 'chinese', 'customSkin', 'noFireShake', 'panel', 'performance', 'performanceBoost', 'playerHighlight', 'raidFeedToChat', 'targetHud', 'watermark']);
+  assert.deepEqual([...api.CONFIG_BIND_KEYS].sort(), ['aimAssist', 'arraylist', 'bladeSlash', 'champions2021', 'chinese', 'customSkin', 'noFireShake', 'panel', 'performance', 'performanceBoost', 'playerHighlight', 'raidFeedToChat', 'targetHud', 'watermark']);
   assert.equal(api.CONFIG_ENUMS.legitAimMode, undefined);
   assert.equal(api.CONFIG_ENUMS.flyMode, undefined);
   assert.deepEqual(plain(api.CONFIG_ENUMS.customSkinSlim), ['Classic', 'Slim']);
@@ -90,7 +90,7 @@ check('defaults contain only the retained interface settings', () => {
     'watermark', 'arraylist', 'performance', 'performanceBoost', 'viewFov', 'renderDistance', 'customSkin', 'customSkinSlim',
     'customSkinFile', 'customSkinClear', 'bladeSlash', 'bladeSlashColor', 'bladeSlashGlow', 'bladeSlashGlowSize', 'playerHighlight',
     'playerHighlightPlayerColor', 'playerHighlightTeammateColor', 'playerHighlightBotColor',
-    'playerHighlightExcludeSelf', 'playerHighlightGlow', 'targetHud', 'noFireShake', 'aimAssist', 'guiScale', 'horizontalSensitivity', 'chinese', 'raidFeedToChat', 'binds',
+    'playerHighlightExcludeSelf', 'playerHighlightGlow', 'targetHud', 'noFireShake', 'champions2021', 'aimAssist', 'guiScale', 'horizontalSensitivity', 'chinese', 'raidFeedToChat', 'binds',
   ]);
   assert.deepEqual(plain(api.MODULE_GROUPS), {
     customSkin: ['customSkinSlim', 'customSkinFile', 'customSkinClear'],
@@ -98,7 +98,7 @@ check('defaults contain only the retained interface settings', () => {
     playerHighlight: ['playerHighlightPlayerColor', 'playerHighlightTeammateColor', 'playerHighlightBotColor', 'playerHighlightExcludeSelf', 'playerHighlightGlow'],
   });
   assert.deepEqual(plain(api.moduleEntries().map(item => item.key)),
-    ['watermark', 'arraylist', 'performance', 'performanceBoost', 'customSkin', 'bladeSlash', 'playerHighlight', 'targetHud', 'noFireShake', 'aimAssist', 'chinese', 'raidFeedToChat', 'panel']);
+    ['watermark', 'arraylist', 'performance', 'performanceBoost', 'customSkin', 'bladeSlash', 'playerHighlight', 'targetHud', 'noFireShake', 'champions2021', 'aimAssist', 'chinese', 'raidFeedToChat', 'panel']);
   assert.deepEqual(plain(api.GUI_ITEMS.filter(item => item.cat === 'Legit').map(item => item.key)), ['aimAssist']);
 });
 
@@ -139,6 +139,7 @@ check('retained UI items have matching bilingual metadata without removed featur
   assert.equal(api.translate('Kill Feed to Chat', true), '淘汰信息进聊天栏');
   assert.equal(api.translate('Performance Boost', true), '性能优化');
   assert.equal(api.translate('Horizontal Sensitivity', true), '水平灵敏度');
+  assert.equal(api.translate('Champions 2021', true), '21冠军击杀反馈');
   assert.equal(api.translate('Target', true), '目标');
   assert.equal(api.translate('Preview', true), '预览');
   assert.equal(api.translate('Target information', true), '当前目标信息');
@@ -198,13 +199,15 @@ check('range metadata and normalization cover View FOV and GUI Scale', () => {
   assert.throws(() => api.normalizeSettings({ raidFeedToChat: 'yes' }), /Invalid raidFeedToChat/);
   assert.deepEqual(plain(api.normalizeSettings({ performanceBoost: true })), { performanceBoost: true });
   assert.throws(() => api.normalizeSettings({ performanceBoost: 1 }), /Invalid performanceBoost/);
+  assert.deepEqual(plain(api.normalizeSettings({ champions2021: true })), { champions2021: true });
+  assert.throws(() => api.normalizeSettings({ champions2021: 'yes' }), /Invalid champions2021/);
 });
 
 check('startup repairs invalid fields and prunes removed Legit and cheat settings and bindings', () => {
   const { api, storage } = createHarness({
     viewFov: 'bad', renderDistance: 'bad', performanceBoost: 'yes', horizontalSensitivity: 'bad', customSkin: 'yes', customSkinSlim: 'Wide', bladeSlash: 'yes', bladeSlashColor: 'red', bladeSlashGlow: 'yes', bladeSlashGlowSize: 'bad',
     playerHighlight: 'yes', playerHighlightPlayerColor: 'red', playerHighlightTeammateColor: 'blue', playerHighlightBotColor: 123,
-    playerHighlightExcludeSelf: 'yes', playerHighlightGlow: 'yes', targetHud: 'yes', noFireShake: 'yes', aimAssist: 'yes', raidFeedToChat: 'yes',
+    playerHighlightExcludeSelf: 'yes', playerHighlightGlow: 'yes', champions2021: 'yes', targetHud: 'yes', noFireShake: 'yes', aimAssist: 'yes', raidFeedToChat: 'yes',
     guiScale: 99, chinese: 'yes', notifications: false,
     ...Object.fromEntries(removedKeys.map((key, index) => [key, index % 2 === 0])),
     keys: { arraylist: 'KeyA', customSkin: 'KeyK', bladeSlash: 'KeyS', playerHighlight: 'KeyH', targetHud: 'KeyT', legitAim: 'KeyL', aim: 'KeyX', thirdPerson: 'KeyU', panel: 'Numpad9' },
@@ -229,6 +232,7 @@ check('startup repairs invalid fields and prunes removed Legit and cheat setting
   assert.equal(api.cfg.noFireShake, false);
   assert.equal(api.cfg.aimAssist, false);
   assert.equal(api.cfg.raidFeedToChat, false);
+  assert.equal(api.cfg.champions2021, false);
   assert.equal(api.cfg.guiScale, 99);
   assert.equal(api.cfg.chinese, false);
   assert.equal(api.cfg.notifications, false);
@@ -291,7 +295,7 @@ check('interface settings persist through save, startup, snapshots and profile i
     bladeSlash: true, bladeSlashColor: '#FFAA33', bladeSlashGlow: true, bladeSlashGlowSize: 14, playerHighlight: true,
     playerHighlightPlayerColor: '#11AAFF', playerHighlightTeammateColor: '#22CC88', playerHighlightBotColor: '#FF2255',
     playerHighlightExcludeSelf: true, playerHighlightGlow: true,
-    targetHud: true, noFireShake: true, aimAssist: true, raidFeedToChat: true, guiScale: 1.5,
+    targetHud: true, noFireShake: true, aimAssist: true, raidFeedToChat: true, champions2021: true, guiScale: 1.5,
     theme: 'AQUA', chinese: true, configAutoSave: false, notifications: false,
     notificationDuration: 1500, notificationPosition: 'Bottom right',
     arrayBackground: false, arraySidebar: false, arrayGlow: false, arrayShadow: false,
