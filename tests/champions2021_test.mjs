@@ -184,7 +184,7 @@ check('Champions 2021 timeline matches the source preset timing and layout', () 
   assert.equal(a.champions2021TextureFrameIndex({ interval: 25, frames: 49 }, 1000), 40);
   assert.equal(a.champions2021TextureFrameIndex({ interval: 25, frames: 49 }, 999999), 48);
   assert.equal(a.champions2021TextureFrameIndex({ interval: 25, frames: 49 }, -5), 0);
-  assert.equal(h.api.getState().textureKeys.length, 6);
+  assert.equal(h.api.getState().textureKeys.length, 7);
   assert.equal(h.api.getState().soundSources, 5);
 });
 

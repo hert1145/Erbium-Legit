@@ -14,6 +14,8 @@
   const CHAMPIONS2021_PARTICLE_COLOR = '#947046';
   const CHAMPIONS2021_FLASH_COLOR = '#FF2A36';
   const CHAMPIONS2021_STREAK_WINDOW_MS = 300000;
+  const CHAMPIONS2021_OVERLAY_SIZE = 256;
+  const CHAMPIONS2021_OVERLAY_HALF = CHAMPIONS2021_OVERLAY_SIZE / 2;
   const CHAMPIONS2021_ANGLES = [
     [0],
     [-90, 90],
@@ -23,11 +25,12 @@
     [0, -60, 60, -120, 120, 180],
   ];
   const CHAMPIONS2021_TEXTURES = {
-    emblem: { src: 'data:image/png;base64,__CHAMPIONS2021_EMBLEM__', width: 132, height: 132, frames: 1, frameHeight: 132, interval: 100 },
-    frame: { src: 'data:image/png;base64,__CHAMPIONS2021_FRAME__', width: 200, height: 256, frames: 1, frameHeight: 256, interval: 100 },
-    bar: { src: 'data:image/png;base64,__CHAMPIONS2021_BAR__', width: 76, height: 36, frames: 1, frameHeight: 36, interval: 100 },
+    emblem: { src: 'data:image/png;base64,__CHAMPIONS2021_EMBLEM__', width: 264, height: 264, frames: 1, frameHeight: 264, interval: 100 },
+    frame: { src: 'data:image/png;base64,__CHAMPIONS2021_FRAME__', width: 400, height: 512, frames: 1, frameHeight: 512, interval: 100 },
+    bar: { src: 'data:image/png;base64,__CHAMPIONS2021_BAR__', width: 152, height: 72, frames: 1, frameHeight: 72, interval: 100 },
+    flash: { src: 'data:image/png;base64,__CHAMPIONS2021_FLASH__', width: 264, height: 264, frames: 1, frameHeight: 264, interval: 100 },
     base: { src: 'data:image/png;base64,__CHAMPIONS2021_BASE__', width: 256, height: 12544, frames: 49, frameHeight: 256, interval: 25 },
-    hero: { src: 'data:image/png;base64,__CHAMPIONS2021_HERO__', width: 200, height: 4480, frames: 20, frameHeight: 224, interval: 29 },
+    hero: { src: 'data:image/png;base64,__CHAMPIONS2021_HERO__', width: 400, height: 8960, frames: 20, frameHeight: 448, interval: 29 },
     sparks: { src: 'data:image/png;base64,__CHAMPIONS2021_SPARKS__', width: 256, height: 13312, frames: 52, frameHeight: 256, interval: 25 },
   };
   const CHAMPIONS2021_SOUND_SOURCES = [
@@ -38,14 +41,19 @@
     'data:audio/ogg;base64,__CHAMPIONS2021_SOUND_5__',
   ];
   const champions2021Images = {};
-  const champions2021TintCaches = {};
   const champions2021PlayingAudio = typeof Set === 'function' ? new Set() : null;
+  const champions2021ActiveVoices = typeof Set === 'function' ? new Set() : null;
   let champions2021Canvas = null;
   let champions2021Context = null;
   let champions2021CanvasWidth = 0;
   let champions2021CanvasHeight = 0;
   let champions2021CanvasDpr = 0;
   let champions2021CanvasDirty = false;
+  let champions2021CanvasLeft = '';
+  let champions2021CanvasTop = '';
+  let champions2021AudioContext = null;
+  let champions2021AudioBuffers = null;
+  let champions2021AudioLoading = false;
   let champions2021Kills = 0;
   let champions2021LastKill = 0;
   let champions2021AnimationStart = 0;
@@ -155,6 +163,7 @@
       champions2021Images[key] = entry;
       try {
         const image = new Image();
+        try { image.decoding = 'async'; } catch (error) { }
         image.onload = () => { entry.image = image; entry.ready = true; };
         image.src = CHAMPIONS2021_TEXTURES[key].src;
       } catch (error) { }
@@ -166,55 +175,6 @@
     if (!entry) return null;
     if (entry.ready && entry.image) return entry.image;
     return null;
-  }
-
-  function champions2021HexRgb(hex) {
-    const value = parseInt(String(hex || '').replace('#', ''), 16);
-    if (!Number.isFinite(value)) return [255, 255, 255];
-    return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
-  }
-
-  function champions2021TintedCanvas(cacheKey, textureKey, frameIndex, colorHex) {
-    const def = CHAMPIONS2021_TEXTURES[textureKey];
-    const image = champions2021Image(textureKey);
-    if (!def || !image || typeof document === 'undefined') return null;
-    const tint = champions2021HexRgb(colorHex);
-    let cache = champions2021TintCaches[cacheKey];
-    if (!cache) {
-      const canvas = document.createElement('canvas');
-      const context = canvas.getContext && canvas.getContext('2d');
-      if (!context) return null;
-      cache = champions2021TintCaches[cacheKey] = { canvas, context, textureKey, frameIndex: -1, colorHex: '', sourceWidth: 0, sourceHeight: 0 };
-    }
-    const sw = def.width, sh = def.frameHeight;
-    if (cache.frameIndex === frameIndex && cache.colorHex === colorHex && cache.textureKey === textureKey && cache.sourceWidth === sw && cache.sourceHeight === sh) return cache.canvas;
-    try {
-      if (cache.canvas.width !== sw || cache.canvas.height !== sh) {
-        cache.canvas.width = sw;
-        cache.canvas.height = sh;
-      }
-      const context = cache.context;
-      context.setTransform(1, 0, 0, 1, 0, 0);
-      context.globalCompositeOperation = 'source-over';
-      context.globalAlpha = 1;
-      context.clearRect(0, 0, sw, sh);
-      context.drawImage(image, 0, frameIndex * def.frameHeight, sw, sh, 0, 0, sw, sh);
-      const imageData = context.getImageData(0, 0, sw, sh);
-      const data = imageData.data;
-      const r = tint[0] / 255, g = tint[1] / 255, b = tint[2] / 255;
-      for (let i = 0; i < data.length; i += 4) {
-        data[i] = Math.round(data[i] * r);
-        data[i + 1] = Math.round(data[i + 1] * g);
-        data[i + 2] = Math.round(data[i + 2] * b);
-      }
-      context.putImageData(imageData, 0, 0);
-      cache.textureKey = textureKey;
-      cache.frameIndex = frameIndex;
-      cache.colorHex = colorHex;
-      cache.sourceWidth = sw;
-      cache.sourceHeight = sh;
-      return cache.canvas;
-    } catch (error) { return null; }
   }
 
   function champions2021DrawImage(context, image, sx, sy, sw, sh, x, y, w, h, flipX) {
@@ -239,7 +199,8 @@
       canvas.dataset.potUi = '1';
       canvas.setAttribute('aria-hidden', 'true');
       Object.assign(canvas.style, {
-        position: 'fixed', left: '0', top: '0', width: '100%', height: '100%',
+        position: 'fixed', left: '0px', top: '0px',
+        width: CHAMPIONS2021_OVERLAY_SIZE + 'px', height: CHAMPIONS2021_OVERLAY_SIZE + 'px',
         pointerEvents: 'none', zIndex: '2147482994', display: 'none',
       });
       (document.body || document.documentElement).appendChild(canvas);
@@ -251,20 +212,20 @@
       champions2021CanvasHeight = 0;
       champions2021CanvasDpr = 0;
       champions2021CanvasDirty = false;
+      champions2021CanvasLeft = '';
+      champions2021CanvasTop = '';
     }
     if (!champions2021Context) {
       try { champions2021Context = canvas.getContext('2d'); } catch (error) { champions2021Context = null; }
     }
     if (!champions2021Context) return null;
-    const width = Math.max(1, window.innerWidth || 1);
-    const height = Math.max(1, window.innerHeight || 1);
-    const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
-    if (champions2021CanvasWidth !== width || champions2021CanvasHeight !== height || champions2021CanvasDpr !== dpr) {
-      champions2021CanvasWidth = width;
-      champions2021CanvasHeight = height;
+    const dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
+    if (champions2021CanvasDpr !== dpr) {
       champions2021CanvasDpr = dpr;
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
+      champions2021CanvasWidth = CHAMPIONS2021_OVERLAY_SIZE;
+      champions2021CanvasHeight = CHAMPIONS2021_OVERLAY_SIZE;
+      canvas.width = Math.round(CHAMPIONS2021_OVERLAY_SIZE * dpr);
+      canvas.height = Math.round(CHAMPIONS2021_OVERLAY_SIZE * dpr);
       champions2021CanvasDirty = false;
     }
     return champions2021Context;
@@ -284,21 +245,88 @@
     } catch (error) { }
   }
 
+  function champions2021PreloadAudio() {
+    if (champions2021AudioBuffers || champions2021AudioLoading) return;
+    if (typeof window === 'undefined' || typeof atob !== 'function') return;
+    const Ctor = window.AudioContext || window.webkitAudioContext;
+    if (typeof Ctor !== 'function') return;
+    try { champions2021AudioContext = new Ctor(); } catch (error) { champions2021AudioContext = null; return; }
+    const context = champions2021AudioContext;
+    champions2021AudioLoading = true;
+    const decodeNext = index => {
+      if (index >= CHAMPIONS2021_SOUND_SOURCES.length) {
+        champions2021AudioLoading = false;
+        if (!champions2021AudioBuffers || !champions2021AudioBuffers.some(Boolean)) champions2021AudioBuffers = null;
+        return;
+      }
+      let settled = false;
+      const fail = () => { if (settled) return; settled = true; decodeNext(index + 1); };
+      const success = buffer => {
+        if (settled) return; settled = true;
+        if (!champions2021AudioBuffers) champions2021AudioBuffers = [];
+        champions2021AudioBuffers[index] = buffer;
+        decodeNext(index + 1);
+      };
+      try {
+        const source = CHAMPIONS2021_SOUND_SOURCES[index];
+        const comma = source.indexOf(',');
+        const binary = atob(comma >= 0 ? source.slice(comma + 1) : source);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        const pending = context.decodeAudioData(bytes.buffer, success, fail);
+        if (pending && typeof pending.then === 'function') pending.then(success, fail);
+      } catch (error) { fail(); }
+    };
+    decodeNext(0);
+  }
+
   function champions2021StopAudio() {
-    if (!champions2021PlayingAudio) return;
-    for (const audio of champions2021PlayingAudio) {
-      try { audio.pause(); audio.currentTime = 0; } catch (error) { }
+    if (champions2021ActiveVoices) {
+      for (const voice of champions2021ActiveVoices) {
+        try { voice.source.stop(0); } catch (error) { }
+        try { voice.source.disconnect(); voice.gain.disconnect(); } catch (error) { }
+      }
+      champions2021ActiveVoices.clear();
     }
-    champions2021PlayingAudio.clear();
+    if (champions2021PlayingAudio) {
+      for (const audio of champions2021PlayingAudio) {
+        try { audio.pause(); audio.currentTime = 0; } catch (error) { }
+      }
+      champions2021PlayingAudio.clear();
+    }
   }
 
   function champions2021PlaySound(tier) {
-    if (typeof Audio !== 'function') return;
     const index = Math.max(1, Math.min(5, Math.round(Number(tier) || 1))) - 1;
-    const source = CHAMPIONS2021_SOUND_SOURCES[index];
-    if (!source) return;
+    const buffer = champions2021AudioBuffers && champions2021AudioBuffers[index];
+    if (champions2021AudioContext && buffer) {
+      try {
+        const context = champions2021AudioContext;
+        if (context.state === 'suspended' && typeof context.resume === 'function') {
+          const resumed = context.resume();
+          if (resumed && typeof resumed.catch === 'function') resumed.catch(() => { });
+        }
+        const source = context.createBufferSource();
+        const gain = context.createGain();
+        source.buffer = buffer;
+        gain.gain.value = 1;
+        source.connect(gain);
+        gain.connect(context.destination);
+        const entry = { source, gain };
+        if (champions2021ActiveVoices) champions2021ActiveVoices.add(entry);
+        source.onended = () => {
+          if (champions2021ActiveVoices) champions2021ActiveVoices.delete(entry);
+          try { source.disconnect(); gain.disconnect(); } catch (error) { }
+        };
+        source.start(0);
+        return;
+      } catch (error) { }
+    }
+    if (typeof Audio !== 'function') return;
+    const sourceUrl = CHAMPIONS2021_SOUND_SOURCES[index];
+    if (!sourceUrl) return;
     try {
-      const audio = new Audio(source);
+      const audio = new Audio(sourceUrl);
       audio.volume = 1;
       const cleanup = () => { if (champions2021PlayingAudio) champions2021PlayingAudio.delete(audio); };
       if (typeof audio.addEventListener === 'function') {
@@ -336,6 +364,7 @@
     const xz = champions2021XZ();
     if (xz && xz.fb) champions2021SuppressOriginal(xz.fb);
     champions2021Preload();
+    champions2021PreloadAudio();
     champions2021PlaySound(Math.min(champions2021Kills, 5));
   }
 
@@ -414,35 +443,42 @@
   function champions2021RenderFrame(frame, elapsedMillis, game) {
     const context = champions2021EnsureCanvas();
     if (!context) return;
-    const overlayWidth = champions2021CanvasWidth;
-    const overlayHeight = champions2021CanvasHeight;
+    const viewportWidth = Math.max(1, window.innerWidth || 1);
+    const viewportHeight = Math.max(1, window.innerHeight || 1);
     const dpr = champions2021CanvasDpr;
-    const guiWidth = game && game.ui && Number.isFinite(game.ui.w) && game.ui.w > 0 ? game.ui.w : overlayWidth;
-    const guiHeight = game && game.ui && Number.isFinite(game.ui.h) && game.ui.h > 0 ? game.ui.h : overlayHeight;
-    const scaleX = overlayWidth / guiWidth;
-    const scaleY = overlayHeight / guiHeight;
+    const guiWidth = game && game.ui && Number.isFinite(game.ui.w) && game.ui.w > 0 ? game.ui.w : viewportWidth;
+    const guiHeight = game && game.ui && Number.isFinite(game.ui.h) && game.ui.h > 0 ? game.ui.h : viewportHeight;
+    const scaleX = viewportWidth / guiWidth;
+    const scaleY = viewportHeight / guiHeight;
+    const centerCssX = champions2021CenterX(guiWidth) * scaleX;
+    const centerCssY = champions2021CenterY(guiHeight) * scaleY;
+    const left = (centerCssX - CHAMPIONS2021_OVERLAY_HALF).toFixed(2) + 'px';
+    const top = (centerCssY - CHAMPIONS2021_OVERLAY_HALF).toFixed(2) + 'px';
+    if (champions2021CanvasLeft !== left) { champions2021CanvasLeft = left; champions2021Canvas.style.left = left; }
+    if (champions2021CanvasTop !== top) { champions2021CanvasTop = top; champions2021Canvas.style.top = top; }
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.globalCompositeOperation = 'source-over';
     context.globalAlpha = 1;
     context.clearRect(0, 0, champions2021Canvas.width, champions2021Canvas.height);
     champions2021CanvasDirty = true;
-    context.setTransform(dpr * scaleX, 0, 0, dpr * scaleY, 0, 0);
+    context.setTransform(dpr, 0, 0, dpr, 0, 0);
     context.imageSmoothingEnabled = true;
     if ('imageSmoothingQuality' in context) context.imageSmoothingQuality = 'high';
     context.save();
-    context.translate(champions2021CenterX(guiWidth), champions2021CenterY(guiHeight) + frame.entryOffsetY);
-    context.scale(CHAMPIONS2021_SCALE, CHAMPIONS2021_SCALE);
+    context.translate(CHAMPIONS2021_OVERLAY_HALF, CHAMPIONS2021_OVERLAY_HALF + frame.entryOffsetY * scaleY);
+    context.scale(CHAMPIONS2021_SCALE * scaleX, CHAMPIONS2021_SCALE * scaleY);
 
     const baseDef = CHAMPIONS2021_TEXTURES.base;
+    const baseImage = champions2021Image('base');
     const baseIndex = champions2021TextureFrameIndex(baseDef, elapsedMillis);
-    const baseFrame = champions2021TintedCanvas('base', 'base', baseIndex, CHAMPIONS2021_PARTICLE_COLOR);
-    if (baseFrame) {
+    if (baseImage) {
       context.save();
       context.translate(0, 45);
       context.globalAlpha = frame.alpha;
       const baseY = -CHAMPIONS2021_BASE_SIZE * CHAMPIONS2021_BASE_ANCHOR_Y;
-      champions2021DrawImage(context, baseFrame, 0, 0, baseFrame.width, baseFrame.height, 0, baseY, CHAMPIONS2021_BASE_SIZE, CHAMPIONS2021_BASE_SIZE, false);
-      champions2021DrawImage(context, baseFrame, 0, 0, baseFrame.width, baseFrame.height, -CHAMPIONS2021_BASE_SIZE, baseY, CHAMPIONS2021_BASE_SIZE, CHAMPIONS2021_BASE_SIZE, true);
+      const sy = baseIndex * baseDef.frameHeight;
+      champions2021DrawImage(context, baseImage, 0, sy, baseDef.width, baseDef.frameHeight, 0, baseY, CHAMPIONS2021_BASE_SIZE, CHAMPIONS2021_BASE_SIZE, false);
+      champions2021DrawImage(context, baseImage, 0, sy, baseDef.width, baseDef.frameHeight, -CHAMPIONS2021_BASE_SIZE, baseY, CHAMPIONS2021_BASE_SIZE, CHAMPIONS2021_BASE_SIZE, true);
       context.restore();
     }
 
@@ -495,37 +531,40 @@
     context.restore();
 
     if (frame.flashAlpha > 0) {
-      const flash = champions2021TintedCanvas('emblemFlash', 'emblem', 0, CHAMPIONS2021_FLASH_COLOR);
-      if (flash) {
+      const flashDef = CHAMPIONS2021_TEXTURES.flash;
+      const flashImage = champions2021Image('flash');
+      if (flashImage) {
         context.save();
         context.globalAlpha = frame.alpha * frame.flashAlpha;
-        champions2021DrawImage(context, flash, 0, 0, emblemDef.width, emblemDef.frameHeight, -CHAMPIONS2021_EMBLEM_SIZE * 0.5, -CHAMPIONS2021_EMBLEM_SIZE * 0.5, CHAMPIONS2021_EMBLEM_SIZE, CHAMPIONS2021_EMBLEM_SIZE, false);
+        champions2021DrawImage(context, flashImage, 0, 0, flashDef.width, flashDef.frameHeight, -CHAMPIONS2021_EMBLEM_SIZE * 0.5, -CHAMPIONS2021_EMBLEM_SIZE * 0.5, CHAMPIONS2021_EMBLEM_SIZE, CHAMPIONS2021_EMBLEM_SIZE, false);
         context.restore();
       }
     }
 
     const heroDef = CHAMPIONS2021_TEXTURES.hero;
+    const heroImage = champions2021Image('hero');
     const heroWidth = champions2021HeroWidth(), heroHeight = champions2021HeroHeight();
-    const heroFrame = champions2021TintedCanvas('hero', 'hero', champions2021TextureFrameIndex(heroDef, elapsedMillis), CHAMPIONS2021_PARTICLE_COLOR);
-    if (heroFrame) {
+    if (heroImage) {
+      const sy = champions2021TextureFrameIndex(heroDef, elapsedMillis) * heroDef.frameHeight;
       context.save();
       context.translate(0, -30);
       context.globalAlpha = frame.alpha;
-      champions2021DrawImage(context, heroFrame, 0, 0, heroDef.width, heroDef.frameHeight,
+      champions2021DrawImage(context, heroImage, 0, sy, heroDef.width, heroDef.frameHeight,
         -heroWidth * 0.4934375, -heroHeight * 0.49079242, heroWidth, heroHeight, false);
       context.restore();
     }
 
     if (frame.graphicTier >= 5) {
       const sparksDef = CHAMPIONS2021_TEXTURES.sparks;
+      const sparksImage = champions2021Image('sparks');
       const sparksSize = champions2021SparksSize();
-      const sparksFrame = champions2021TintedCanvas('sparks', 'sparks', champions2021TextureFrameIndex(sparksDef, elapsedMillis), CHAMPIONS2021_PARTICLE_COLOR);
-      if (sparksFrame) {
+      if (sparksImage) {
+        const sy = champions2021TextureFrameIndex(sparksDef, elapsedMillis) * sparksDef.frameHeight;
         context.save();
         context.globalCompositeOperation = 'lighter';
         context.translate(0, 2);
         context.globalAlpha = frame.alpha;
-        champions2021DrawImage(context, sparksFrame, 0, 0, sparksDef.width, sparksDef.frameHeight,
+        champions2021DrawImage(context, sparksImage, 0, sy, sparksDef.width, sparksDef.frameHeight,
           -sparksSize * 0.49052733, -sparksSize * 0.5185547, sparksSize, sparksSize, false);
         context.restore();
       }
@@ -548,6 +587,7 @@
     if (!champions2021WasEnabled) {
       champions2021WasEnabled = true;
       champions2021Preload();
+      champions2021PreloadAudio();
     }
     const game = (typeof window !== 'undefined' && window.game) || null;
     if (!game || game.state !== 'play' || !game.player) {

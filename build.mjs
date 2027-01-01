@@ -46,12 +46,13 @@ const TOKENS = [
 ];
 
 const BINARY_TOKENS = [
-  ['__CHAMPIONS2021_EMBLEM__', 'assets/champions2021/killicon_valorant_champions_2021_emblem.png'],
-  ['__CHAMPIONS2021_FRAME__', 'assets/champions2021/killicon_valorant_base_frame.png'],
-  ['__CHAMPIONS2021_BAR__', 'assets/champions2021/killicon_valorant_champions_2021_bar.png'],
-  ['__CHAMPIONS2021_BASE__', 'assets/champions2021/killicon_valorant_particle_base_t1.png'],
-  ['__CHAMPIONS2021_HERO__', 'assets/champions2021/killicon_valorant_particle_hero_flame.png'],
-  ['__CHAMPIONS2021_SPARKS__', 'assets/champions2021/killicon_valorant_particle_large_sparks.png'],
+  ['__CHAMPIONS2021_EMBLEM__', 'assets/champions2021/killicon_valorant_champions_2021_emblem_2x.png'],
+  ['__CHAMPIONS2021_FRAME__', 'assets/champions2021/killicon_valorant_base_frame_2x.png'],
+  ['__CHAMPIONS2021_BAR__', 'assets/champions2021/killicon_valorant_champions_2021_bar_2x.png'],
+  ['__CHAMPIONS2021_FLASH__', 'assets/champions2021/killicon_valorant_champions_2021_emblem_flash_2x.png'],
+  ['__CHAMPIONS2021_BASE__', 'assets/champions2021/killicon_valorant_particle_base_t1_tinted.png'],
+  ['__CHAMPIONS2021_HERO__', 'assets/champions2021/killicon_valorant_particle_hero_flame_2x_tinted.png'],
+  ['__CHAMPIONS2021_SPARKS__', 'assets/champions2021/killicon_valorant_particle_large_sparks_tinted.png'],
   ['__CHAMPIONS2021_SOUND_1__', 'assets/champions2021/valorant_champions2021kill_1.ogg'],
   ['__CHAMPIONS2021_SOUND_2__', 'assets/champions2021/valorant_champions2021kill_2.ogg'],
   ['__CHAMPIONS2021_SOUND_3__', 'assets/champions2021/valorant_champions2021kill_3.ogg'],
