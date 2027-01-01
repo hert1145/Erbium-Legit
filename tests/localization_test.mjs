@@ -56,6 +56,7 @@ assert.equal(translate('Bot Color', true), '人机颜色');
 assert.equal(translate('Exclude Self', true), '排除自己');
 assert.equal(translate('Glow', true), '发光');
 assert.equal(translate('Glow Size', true), '发光大小');
+assert.equal(translate('Size', true), '大小');
 assert.equal(translate('TargetHUD', true), '目标信息');
 assert.equal(translate('No Fire Shake', true), '开枪无抖动');
 assert.equal(translate('Render Distance', true), '渲染距离');

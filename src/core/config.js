@@ -5,12 +5,12 @@
     'bladeSlash', 'bladeSlashColor', 'bladeSlashGlow', 'bladeSlashGlowSize', 'playerHighlight', 'playerHighlightPlayerColor', 'playerHighlightTeammateColor', 'playerHighlightBotColor',
     'playerHighlightExcludeSelf', 'playerHighlightGlow', 'noFireShake',
     'aimAssist', 'raidFeedToChat',
-    'champions2021',
+    'champions2021', 'champions2021Size',
     'targetHud',
     'guiScale', 'panel', 'keys',
     'theme', 'chinese', 'configAutoSave', 'notifications', 'notificationDuration', 'notificationPosition',
     'arrayBackground', 'arraySidebar', 'arrayGlow', 'arrayShadow', 'arrayTags', 'arrayFontSize', 'arrayFilter', 'arrayColorMode',
-    'hudWatermarkX', 'hudWatermarkY', 'hudArrayX', 'hudArrayY', 'hudTargetX', 'hudTargetY', 'hudNotificationsX', 'hudNotificationsY', 'hudSnapping',
+    'hudWatermarkX', 'hudWatermarkY', 'hudArrayX', 'hudArrayY', 'hudTargetX', 'hudTargetY', 'hudChampionsX', 'hudChampionsY', 'hudNotificationsX', 'hudNotificationsY', 'hudSnapping',
   ]);
   const CONFIG_BIND_KEYS = new Set([
     'watermark', 'arraylist', 'performance', 'performanceBoost', 'customSkin', 'bladeSlash', 'playerHighlight', 'noFireShake', 'aimAssist', 'raidFeedToChat', 'champions2021', 'targetHud', 'chinese', 'panel',
@@ -43,6 +43,7 @@
     aimAssist: false,
     raidFeedToChat: false,
     champions2021: false,
+    champions2021Size: 100,
     targetHud: false,
     guiScale: 1,
     panel: true,
@@ -77,6 +78,8 @@
   if (typeof cfg.aimAssist !== 'boolean') cfg.aimAssist = false;
   if (typeof cfg.raidFeedToChat !== 'boolean') cfg.raidFeedToChat = false;
   if (typeof cfg.champions2021 !== 'boolean') cfg.champions2021 = false;
+  if (typeof cfg.champions2021Size !== 'number' || !Number.isFinite(cfg.champions2021Size)) cfg.champions2021Size = 100;
+  cfg.champions2021Size = Math.round(Math.max(50, Math.min(200, cfg.champions2021Size)) / 5) * 5;
   if (typeof cfg.targetHud !== 'boolean') cfg.targetHud = false;
   cfg.keys = { panel: 'ShiftRight' };
   for (const [key, value] of Object.entries(savedKeys)) {

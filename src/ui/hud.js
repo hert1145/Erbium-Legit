@@ -204,6 +204,7 @@
     { id: 'watermark', element: 'pe-wm', label: 'Watermark', module: 'watermark', prefix: 'hudWatermark' },
     { id: 'array', element: 'pe-list', label: 'ArrayList', module: 'arraylist', prefix: 'hudArray' },
     { id: 'target', element: 'pe-target-hud', label: 'TargetHUD', module: 'targetHud', prefix: 'hudTarget' },
+    { id: 'champions', element: 'pe-champions2021', label: 'Champions 2021', module: 'champions2021', prefix: 'hudChampions' },
     { id: 'notifications', element: 'pe-notifs', label: 'Notifications', module: 'notifications', prefix: 'hudNotifications' },
   ];
 
@@ -215,6 +216,9 @@
     if (spec.id === 'array') {
       const rows = [...riseArrayRows.values()].filter(row => row.enabled);
       width = Math.max(80, ...rows.map(row => row.width)); height = Math.max(18, rows.length * (Number(cfg.arrayFontSize) + 4.5));
+    } else if (spec.id === 'champions') {
+      const side = typeof champions2021OverlaySide === 'function' ? champions2021OverlaySide() : 256;
+      width = side; height = side;
     } else {
       width = element.offsetWidth; height = element.offsetHeight;
     }
@@ -226,7 +230,8 @@
     width = Math.min(Math.max(1, width), Math.max(1, w - 16)); height = Math.min(Math.max(1, height), Math.max(1, h - 16));
     const defaults = {
       watermark: [9, 9], array: [w - width - 15, 15],
-      target: [w / 2 + 40, h / 2 + 40], notifications: cfg.notificationPosition === 'Bottom right' ? [w - width - 15, h - height - 18] : [7.5, 189],
+      target: [w / 2 + 40, h / 2 + 40], champions: [w / 2 - width / 2, h - 74 - height / 2],
+      notifications: cfg.notificationPosition === 'Bottom right' ? [w - width - 15, h - height - 18] : [7.5, 189],
     };
     const normalize = (value, available, fallback) => Number.isFinite(value) && value >= 0 ? 8 + clamp(value, 0, 1) * Math.max(0, available - 16) : fallback;
     let x = normalize(cfg[spec.prefix + 'X'], w - width, defaults[spec.id][0]);
@@ -386,7 +391,7 @@
     }
     const tick = now => {
       if (riseHudEditor !== editor) return;
-      updateWatermark(now); updateArrayList(now); updateTargetHud(now); updateHudLayout();
+      updateWatermark(now); updateArrayList(now); updateTargetHud(now); updateChampions2021(now); updateHudLayout();
       editor.frame = requestAnimationFrame(tick);
     };
     tick(performance.now()); toolbar.querySelector('button').focus();

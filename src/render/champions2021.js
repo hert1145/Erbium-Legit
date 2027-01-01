@@ -62,6 +62,16 @@
   let champions2021LastGame = null;
   let champions2021WasEnabled = false;
 
+  function champions2021Scale() {
+    const value = Number(cfg.champions2021Size);
+    if (!Number.isFinite(value)) return 1;
+    return Math.max(0.5, Math.min(2, value / 100));
+  }
+
+  function champions2021OverlaySide() {
+    return Math.max(160, Math.ceil(256 * champions2021Scale()));
+  }
+
   function champions2021GraphicTier(count) {
     return Math.max(1, Math.min(count, 6));
   }
@@ -192,6 +202,7 @@
 
   function champions2021EnsureCanvas() {
     if (typeof document === 'undefined') return null;
+    const side = champions2021OverlaySide();
     let canvas = document.getElementById('pe-champions2021');
     if (!canvas) {
       canvas = document.createElement('canvas');
@@ -200,10 +211,11 @@
       canvas.setAttribute('aria-hidden', 'true');
       Object.assign(canvas.style, {
         position: 'fixed', left: '0px', top: '0px',
-        width: CHAMPIONS2021_OVERLAY_SIZE + 'px', height: CHAMPIONS2021_OVERLAY_SIZE + 'px',
+        width: side + 'px', height: side + 'px',
         pointerEvents: 'none', zIndex: '2147482994', display: 'none',
       });
       (document.body || document.documentElement).appendChild(canvas);
+      if (typeof invalidateHudLayout === 'function') invalidateHudLayout();
     }
     if (champions2021Canvas !== canvas) {
       champions2021Canvas = canvas;
@@ -212,20 +224,25 @@
       champions2021CanvasHeight = 0;
       champions2021CanvasDpr = 0;
       champions2021CanvasDirty = false;
-      champions2021CanvasLeft = '';
-      champions2021CanvasTop = '';
+      if (typeof invalidateHudLayout === 'function') invalidateHudLayout();
     }
     if (!champions2021Context) {
       try { champions2021Context = canvas.getContext('2d'); } catch (error) { champions2021Context = null; }
     }
     if (!champions2021Context) return null;
-    const dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
+    if (champions2021CanvasWidth !== side || champions2021CanvasHeight !== side) {
+      champions2021CanvasWidth = side;
+      champions2021CanvasHeight = side;
+      canvas.style.width = side + 'px';
+      canvas.style.height = side + 'px';
+      champions2021CanvasDirty = false;
+      if (typeof invalidateHudLayout === 'function') invalidateHudLayout();
+    }
+    const dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1, 1024 / side));
     if (champions2021CanvasDpr !== dpr) {
       champions2021CanvasDpr = dpr;
-      champions2021CanvasWidth = CHAMPIONS2021_OVERLAY_SIZE;
-      champions2021CanvasHeight = CHAMPIONS2021_OVERLAY_SIZE;
-      canvas.width = Math.round(CHAMPIONS2021_OVERLAY_SIZE * dpr);
-      canvas.height = Math.round(CHAMPIONS2021_OVERLAY_SIZE * dpr);
+      canvas.width = Math.round(side * dpr);
+      canvas.height = Math.round(side * dpr);
       champions2021CanvasDirty = false;
     }
     return champions2021Context;
@@ -450,12 +467,6 @@
     const guiHeight = game && game.ui && Number.isFinite(game.ui.h) && game.ui.h > 0 ? game.ui.h : viewportHeight;
     const scaleX = viewportWidth / guiWidth;
     const scaleY = viewportHeight / guiHeight;
-    const centerCssX = champions2021CenterX(guiWidth) * scaleX;
-    const centerCssY = champions2021CenterY(guiHeight) * scaleY;
-    const left = (centerCssX - CHAMPIONS2021_OVERLAY_HALF).toFixed(2) + 'px';
-    const top = (centerCssY - CHAMPIONS2021_OVERLAY_HALF).toFixed(2) + 'px';
-    if (champions2021CanvasLeft !== left) { champions2021CanvasLeft = left; champions2021Canvas.style.left = left; }
-    if (champions2021CanvasTop !== top) { champions2021CanvasTop = top; champions2021Canvas.style.top = top; }
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.globalCompositeOperation = 'source-over';
     context.globalAlpha = 1;
@@ -465,8 +476,10 @@
     context.imageSmoothingEnabled = true;
     if ('imageSmoothingQuality' in context) context.imageSmoothingQuality = 'high';
     context.save();
-    context.translate(CHAMPIONS2021_OVERLAY_HALF, CHAMPIONS2021_OVERLAY_HALF + frame.entryOffsetY * scaleY);
-    context.scale(CHAMPIONS2021_SCALE * scaleX, CHAMPIONS2021_SCALE * scaleY);
+    const effectScale = CHAMPIONS2021_SCALE * champions2021Scale();
+    const center = champions2021CanvasWidth / 2;
+    context.translate(center, center + frame.entryOffsetY * scaleY * champions2021Scale());
+    context.scale(effectScale * scaleX, effectScale * scaleY);
 
     const baseDef = CHAMPIONS2021_TEXTURES.base;
     const baseImage = champions2021Image('base');
@@ -577,6 +590,15 @@
   function updateChampions2021(now = performance.now()) {
     champions2021InstallHooks();
     const time = Number.isFinite(now) ? now : performance.now();
+    const hudEditor = (typeof riseHudEditor !== 'undefined' && riseHudEditor) || (typeof window !== 'undefined' && window.riseHudEditor) || null;
+    if (hudEditor) {
+      champions2021Preload();
+      const elapsed = ((time % CHAMPIONS2021_DISPLAY_MS) + CHAMPIONS2021_DISPLAY_MS) % CHAMPIONS2021_DISPLAY_MS;
+      const preview = champions2021Sample(elapsed * 1000000, 3, 1);
+      const editorGame = (typeof window !== 'undefined' && window.game) || null;
+      champions2021RenderFrame(preview, elapsed, editorGame);
+      return;
+    }
     if (!cfg.champions2021) {
       if (champions2021WasEnabled) {
         champions2021WasEnabled = false;

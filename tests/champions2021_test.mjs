@@ -107,6 +107,7 @@ function createHarness() {
       getState: () => ({
         kills: champions2021Kills, lastKill: champions2021LastKill,
         animationStart: champions2021AnimationStart, spin: champions2021SpinDirection,
+        overlaySide: champions2021OverlaySide(), effectScale: champions2021Scale(),
         suppressing: champions2021Suppressing, enabled: champions2021WasEnabled,
         textureKeys: Object.keys(CHAMPIONS2021_TEXTURES),
         soundSources: CHAMPIONS2021_SOUND_SOURCES.length,
@@ -267,6 +268,37 @@ check('local death, leaving play and disabling reset the streak, animation and a
   h.xz.onHitEntity(h.game, h.player, { pos: [1, 0, 1] }, false, 10, true, 'hit');
   assert.deepEqual(h.soundCalls, ['kill_1']);
   assert(h.fb.shown > 0);
+});
+
+check('size slider clamps scale and HUD editor renders a movable preview', () => {
+  const h = createHarness();
+  assert.equal(h.api.getState().effectScale, 1);
+  assert.equal(h.api.getState().overlaySide, 256);
+  h.cfg.champions2021Size = 50;
+  assert.equal(h.api.getState().effectScale, 0.5);
+  assert.equal(h.api.getState().overlaySide, 160);
+  h.cfg.champions2021Size = 200;
+  assert.equal(h.api.getState().effectScale, 2);
+  assert.equal(h.api.getState().overlaySide, 512);
+  h.cfg.champions2021Size = 0;
+  assert.equal(h.api.getState().effectScale, 0.5);
+  h.cfg.champions2021Size = 999;
+  assert.equal(h.api.getState().effectScale, 2);
+  h.cfg.champions2021Size = 'bad';
+  assert.equal(h.api.getState().effectScale, 1);
+  h.cfg.champions2021Size = 200;
+  h.window.riseHudEditor = { handles: new Map(), selected: 'champions' };
+  h.api.updateChampions2021(5000);
+  const canvas = h.mainCanvas();
+  assert(canvas, 'HUD editor preview canvas was not created');
+  assert.equal(canvas.style.display, 'block');
+  assert.equal(canvas.style.width, '512px');
+  assert(canvas.getContext('2d').ops.some(op => op.type === 'drawImage'), 'preview did not render');
+  canvas.style.left = '123px';
+  canvas.style.top = '456px';
+  h.api.updateChampions2021(5100);
+  assert.equal(canvas.style.left, '123px');
+  assert.equal(canvas.style.top, '456px');
 });
 
 check('rendering draws the layered emblem, bars, particles, halo and top-tier sparks', () => {
