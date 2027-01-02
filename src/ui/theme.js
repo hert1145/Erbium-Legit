@@ -32,7 +32,7 @@
     if (riseThemeStyled) riseThemeStyled.set(element, theme);
   }
   function applyRiseTheme() {
-    for (const id of ['pe-hud', 'pe-wm', 'pe-list', 'pe-notifs', 'pe-target-hud', 'pe-crosshair-health']) styleTheme(document.getElementById(id));
+    for (const id of ['pe-hud', 'pe-wm', 'pe-list', 'pe-notifs', 'pe-target-hud', 'pe-crosshair-health', 'pe-open-panel']) styleTheme(document.getElementById(id));
     if (panelAccentPaint) panelAccentPaint(Date.now());
     updateWatermark(performance.now());
     if (risePageRefresh) risePageRefresh('theme');

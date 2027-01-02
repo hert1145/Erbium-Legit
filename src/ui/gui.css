@@ -323,3 +323,6 @@
   #pe-target-hud .pe-target-fill { transition:none; }
   #pe-crosshair-health { transition:none; }
 }
+
+#pe-open-panel { position: fixed; left: 12px; top: 12px; z-index: 2147482997; display: none; align-items: center; justify-content: center; box-sizing: border-box; min-width: 76px; height: 34px; padding: 0 12px; border: 1px solid rgba(var(--pe-accent-rgb, 71, 253, 160), .55); border-radius: 9px; background: rgba(23, 26, 33, .86); color: #fff; font: 600 12px/1 "NavenOpenSans", Arial, sans-serif; box-shadow: 0 4px 16px rgba(0, 0, 0, .35); touch-action: manipulation; user-select: none; cursor: pointer; }
+#pe-open-panel:active { transform: scale(.96); }

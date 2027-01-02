@@ -14,6 +14,8 @@
     clearInterval(boot);
     buildPanel();
     initCustomSkin();
+    updateOpenPanelButton();
+    window.addEventListener('resize', updateOpenPanelButton, { passive: true });
     requestAnimationFrame(frame);
     updateWatermark(performance.now());
     updateArrayList(performance.now());

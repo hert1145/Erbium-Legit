@@ -1,8 +1,8 @@
-# Erbium-Legit 0.1.1
+# Erbium-Legit 0.2
 
-Erbium-Legit 是面向 Bilibili Potato Epic 的拆分源码用户脚本工程，当前版本为 **0.1.1 测试版**。
+Erbium-Legit 是面向 Bilibili Potato Epic 的拆分源码浏览器扩展（Manifest V3）工程，当前版本为 **0.2 测试版**。
 
-本工程只保留纯界面框架、游戏性能优化、视觉功能与轻度辅助瞄准，不包含自动锁定、作弊、反检测、反作弊绕过、透视或自动化战斗模块。
+本工程只保留纯界面框架、游戏性能优化、视觉功能与 Legit 辅助功能，不包含反检测、反作弊绕过、透视或自动化战斗模块。
 
 ## 交流
 
@@ -40,13 +40,21 @@ QQ 交流群：**1101385756**
 ### 界面框架
 
 - ClickGUI 面板、搜索、主题切换、配置自动保存、配置档案导入导出、按键绑定、通知提示、HUD 编辑器与布局保存。
+- 手机和平板自动显示悬浮 ClickGUI 按钮，电脑端自动隐藏；点击按钮可打开或关闭功能菜单。
 - 配置保存在浏览器本地 `pe_assist_cfg_v1`；旧版遗留字段会在启动时清理。
 
 ## 安装
 
-1. 安装 Tampermonkey 或 Violentmonkey。
-2. 从 Releases 下载并安装 `Erbium-Legit.user.js`，或自行构建 `dist/Erbium-Legit.user.js` 后添加为用户脚本。
-3. 打开 Bilibili Potato Epic 页面并刷新。
+支持 Chrome / Edge 111 及以上版本，不需要安装 Tampermonkey 或 Violentmonkey。
+
+1. 运行 `npm run build`，生成扩展目录 `dist/extension`；也可以从 GitHub Releases 下载 `Erbium-Legit-extension-<version>.zip` 并解压。
+2. 打开 `chrome://extensions`（Edge 为 `edge://extensions`），开启“开发者模式”。
+3. 点击“加载已解压的扩展程序”，选择 `dist/extension` 文件夹或解压后的扩展目录（必须直接包含 `manifest.json`）。
+4. 打开 Bilibili Potato Epic 页面并刷新。
+
+扩展启用了 `all_frames`，会注入到 Bilibili 平台页内嵌的 `bilibilitoy.com` 游戏 iframe 中。请确认扩展卡片已启用，且不要选择 `dist` 或压缩包本身作为扩展目录。
+
+扩展通过 Manifest V3 的 `MAIN` world content script 在页面脚本之前运行，可以直接访问游戏全局对象；配置仍保存在页面本地 `localStorage`（`pe_assist_cfg_v1`），原有用户脚本配置可以继续使用。如果之前安装过油猴版，请先禁用或卸载，避免重复注入。
 
 ## 构建
 
@@ -60,13 +68,22 @@ npm run check
 构建输出示例：
 
 ```text
-built   dist/Erbium-Legit.user.js
-version 0.1.1
-size    2907579
-sha256  400BD0DA75E6416752FA294F5334C0348ACDBCCA8D8380A32AA48FA4E9D68459
+built   dist/extension/manifest.json
+built   dist/extension/content.js
+version 0.2
+size    2925964
+sha256  1DCB3A0074767BC7FD6C44A7C678E1D6BF26D86DBEFCAA3BD80F8BFD2D8CD767
 ```
 
-构建是纯拼接：`build.mjs` 按 `PARTS` 顺序读取 `src/` 片段，替换字体与版本占位符后写出，不做压缩或转译。请修改 `src/`、`assets/` 与构建配置，不要直接修改 `dist/` 产物。
+构建是纯拼接：`build.mjs` 按 `PARTS` 顺序读取 `src/` 片段，替换字体与版本占位符后写出 `dist/extension/content.js`，并根据 `src/manifest.json` 生成 `dist/extension/manifest.json`，不做压缩或转译。请修改 `src/`、`assets/` 与构建配置，不要直接修改 `dist/` 产物。
+
+### GitHub 云端构建
+
+`.github/workflows/build.yml` 会在推送到 `main`、提交 PR、手动触发以及推送 `v*` 标签时运行：
+
+- 执行 `npm run build`、`npm test` 与 `node tools/verify.mjs`。
+- 将 `dist/extension` 打包为 `Erbium-Legit-extension-<version>.zip` 并生成 `.sha256` 校验文件，上传为 Actions Artifact。
+- 推送 `v*` 标签（例如 `v0.2`）时自动创建 GitHub Release 并附带上述 zip 与校验文件。
 
 ## 测试
 
@@ -87,12 +104,13 @@ npm run test:raidfeed    # 搜打撤淘汰信息进入聊天栏
 npm run test:fov         # 镜头视野
 npm run test:i18n        # 中英文案与词典
 npm run test:ui:browser  # 离线浏览器界面测试
+npm run test:extension:browser  # 真实加载扩展目录的离线浏览器测试
 npm run test:snapshot    # 网站快照工具测试
 node tools/verify.mjs --browser
 ```
 
 - 源码测试使用 Node 离线 VM，不需要启动游戏。
-- 浏览器测试使用本机 Chrome 或 Edge，可通过 `CHROME_PATH` 指定浏览器，请求全部由离线夹具响应。
+- 浏览器测试使用本机 Chrome 或 Edge，可通过 `CHROME_PATH` 指定浏览器，请求全部由离线夹具响应；其中扩展测试会以未打包方式真实加载 `dist/extension` 并验证 MAIN world 注入与站点匹配，优先使用支持命令行 `--load-extension` 的 Edge / Chromium，也可用 `EXTENSION_BROWSER_PATH` 指定。
 - 测试均为离线源码与界面验证，不代表真实多人对局实测。
 
 ## 目录
@@ -102,7 +120,7 @@ assets/                 字体 base64 资源
 docs/                   网站快照说明与第三方许可
 snapshots/              网站快照基线
 src/
-  userscript.header.txt 油猴元数据
+  manifest.json         浏览器扩展清单模板
   main.js               入口与站点检查
   core/                 配置、运行时与字体
   data/                 模块目录、中英文案、主题与默认配置
@@ -112,6 +130,7 @@ src/
   boot/                 主循环、按键与启动初始化
 tests/                  Node 与浏览器回归测试
 tools/                  构建校验与网站快照工具
+.github/workflows/      GitHub Actions 云端构建与发布
 build.mjs               构建脚本
 ```
 
@@ -119,7 +138,7 @@ build.mjs               构建脚本
 
 | 占位符 | 来源 |
 |---|---|
-| `{{version}}` | `package.json` 的 `version` |
+| `{{version}}` | `package.json` 的 `version`（同时用于界面与扩展清单） |
 | `__GUI_CSS__` | `src/ui/gui.css` |
 | `__NAVEN_OPEN_SANS__` | `assets/naven-open-sans.b64` |
 | `__NAVEN_REGULAR__` | `assets/naven-regular.b64` |

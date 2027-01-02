@@ -42,6 +42,8 @@ for (const item of items) {
   assert(bilingualSearch(name[0]).includes(name[0]) && bilingualSearch(name[0]).includes(name[1]), item.key + ' bilingual search');
 }
 
+assert.equal(translate('ClickGUI', true), '功能菜单');
+assert.equal(translate('Open ClickGUI', true), '打开功能菜单');
 assert.equal(translate('Render', true), '渲染');
 assert.equal(translate('Legit', true), '合法');
 assert.equal(translate('Misc', true), '杂项');

@@ -8,3 +8,5 @@ node_modules/
 /.site-snapshots/
 __pycache__/
 *.pyc
+/src/legit/aim.js
+/tests/legit_aim_test.mjs

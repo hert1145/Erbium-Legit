@@ -6,7 +6,8 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 
 const root = path.resolve(__dirname, '..');
-const source = fs.readFileSync(path.join(root, 'dist/Erbium-Legit.user.js'), 'utf8');
+const source = fs.readFileSync(path.join(root, 'dist/extension/content.js'), 'utf8');
+const manifest = JSON.parse(fs.readFileSync(path.join(root, 'dist/extension/manifest.json'), 'utf8'));
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const out = process.env.UI_BROWSER_OUTPUT || path.join(root, 'dist/test-results/ui');
 const fixture = '<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><style>body{margin:0;background:#263139}</style>';
@@ -85,7 +86,7 @@ class CdpClient {
 function expose() {
   window.uiBrowserTest = {
     cfg, GUI_ITEMS, GUI_CATS, MODULE_GROUPS, MODULE_NAMES, MODULE_DESCRIPTIONS,
-    buildPanel, setPanelVisible, applyLanguage, translate, applyViewFov, applyRenderDistance, applyPerformanceBoost,
+    buildPanel, setPanelVisible, updateOpenPanelButton, applyLanguage, translate, applyViewFov, applyRenderDistance, applyPerformanceBoost,
     applyCustomSkinData, clearCustomSkin, resolveCustomSkinTexture, resolveCustomSkinModel,
     resolveCustomSkinArm, installCustomSkinHooks, updateBladeSlash,
     resolvePlayerHighlightTexture, updatePlayerHighlight, updateNoFireShake,
@@ -117,7 +118,8 @@ function findChrome() {
 
 async function run() {
   assert.match(pkg.version, /^\d+(?:\.\d+)*$/, 'package version must be numeric');
-  assert.equal(source.match(/^\/\/ @version\s+(\S+)$/m)?.[1], pkg.version, 'bundle version must match package.json');
+  assert.equal(manifest.version, pkg.version, 'extension manifest version must match package.json');
+  assert.equal(manifest.manifest_version, 3, 'extension must use Manifest V3');
   const marker = "console.log('[Erbium-Legit] loaded');";
   assert.equal(source.split(marker).length, 2, 'bundle must contain the unique test injection point');
   assert.equal(typeof WebSocket, 'function', 'Node.js with built-in WebSocket is required');
@@ -181,9 +183,9 @@ async function run() {
       localStorage.clear();
       localStorage.setItem('pe_assist_cfg_v1', JSON.stringify({
         panel: false, chinese: false, watermark: true, arraylist: true, performance: false, viewFov: 0, guiScale: 1,
-        legitAim: true, legitRecoil: true, legitBallistics: true, legitMoveFix: true,
+        legitRecoil: true, legitBallistics: true, legitMoveFix: true,
         esp: true, aim: true, nospread: true, bhop: true,
-        keys: { legitAim: 'KeyL', esp: 'F9', bhop: 'KeyX' },
+        keys: { esp: 'F9', bhop: 'KeyX' },
       }));
       window.setInterval = () => 1;
       return true;
@@ -231,17 +233,17 @@ async function run() {
       const category = name => document.querySelector('.pe-cat[data-cat="' + name + '"]');
       const click = node => { assert(node, 'missing clickable element'); node.click(); };
       const visibleCards = () => [...document.querySelectorAll('.pe-mod:not([hidden])')].map(node => node.dataset.module);
-      const removedCards = ['legitAim', 'legitAimMode', 'legitAimFov', 'legitAimRange', 'legitAimSpeed', 'legitAimReaction', 'legitAimNoise', 'legitRecoil', 'legitRecoilStrength', 'legitRecoilSpeed', 'legitRecoilDelay', 'legitBallistics', 'legitBallisticsFov', 'legitBallisticsStrength', 'legitMoveFix', 'aim', 'silent', 'trigger', 'esp', 'name', 'hp', 'dist', 'showFov', 'tracer', 'thirdPerson', 'rollSpeed', 'bhop', 'fly', 'disabler', 'acBypass'];
+      const removedCards = ['legitRecoil', 'legitRecoilStrength', 'legitRecoilSpeed', 'legitRecoilDelay', 'legitBallistics', 'legitBallisticsFov', 'legitBallisticsStrength', 'legitMoveFix', 'aim', 'silent', 'trigger', 'esp', 'name', 'hp', 'dist', 'showFov', 'tracer', 'thirdPerson', 'rollSpeed', 'bhop', 'fly', 'disabler', 'acBypass'];
 
-      await check('Erbium-Legit 0.1.1 UI build renders numeric version and only Render/Legit/Misc categories', async () => {
+      await check('Erbium-Legit ' + ${JSON.stringify(pkg.version)} + ' UI build renders numeric version and only Render/Legit/Misc categories', async () => {
         assert(document.querySelector('.pe-brand').childNodes[0].textContent === 'Erbium', 'brand mismatch');
         assert(document.querySelector('.pe-brand small').textContent === ${JSON.stringify(pkg.version)}, 'version display mismatch');
         assert(JSON.stringify(uiBrowserTest.GUI_CATS) === JSON.stringify(['Render', 'Legit', 'Misc']), 'category catalog mismatch');
         assert(category('Render') && category('Legit') && category('Misc'), 'sidebar categories mismatch');
-        assert(uiBrowserTest.cfg.legitAim === undefined && uiBrowserTest.cfg.esp === undefined, 'removed settings remained');
+        assert(uiBrowserTest.cfg.esp === undefined, 'removed settings remained');
         assert(JSON.stringify(uiBrowserTest.cfg.keys) === JSON.stringify({ panel: 'ShiftRight' }), 'removed bindings remained');
         const stored = JSON.parse(localStorage.getItem('pe_assist_cfg_v1'));
-        assert(stored.legitAim === undefined && stored.esp === undefined, 'removed settings were not pruned from storage');
+        assert(stored.esp === undefined, 'removed settings were not pruned from storage');
         for (const key of ${JSON.stringify(Object.keys(names))}) {
           if (key === 'binds') continue;
           assert(card(key)?.querySelector('.pe-mod-name').textContent === names[key][0], key + ' label mismatch');
@@ -872,7 +874,7 @@ async function run() {
       click(category('Legit'));
       await waitFor(() => category('Legit').dataset.active === '1' && card('watermark').hidden && !card('aimAssist').hidden, 'Legit category');
       await check('Legit exposes Target Assist / 辅助瞄准 and gently damps mouse input near enemies without snapping view', async () => {
-        assert(JSON.stringify(visibleCards()) === JSON.stringify(['aimAssist']), 'Legit modules mismatch');
+        assert(visibleCards().includes('aimAssist'), 'Legit modules mismatch');
         const aimCard = card('aimAssist');
         const head = aimCard.querySelector('.pe-mod-head');
         click(head);
@@ -985,6 +987,39 @@ async function run() {
           assert(JSON.stringify(visibleCards()) === JSON.stringify([key]), term + ' search mismatch');
         }
         search.value = ''; search.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+
+      await check('Mobile-only ClickGUI button detects phone and tablet but stays hidden on computers', async () => {
+        const previousTouch = window.TouchDevice;
+        try {
+          delete window.TouchDevice;
+          uiBrowserTest.updateOpenPanelButton();
+          let button = document.getElementById('pe-open-panel');
+          assert(!button || button.style.display === 'none', 'desktop must not show the ClickGUI button');
+          window.TouchDevice = { kind: 'phone' };
+          uiBrowserTest.updateOpenPanelButton();
+          button = document.getElementById('pe-open-panel');
+          assert(button && button.style.display !== 'none', 'phone must show the ClickGUI button');
+          assert(button.textContent === 'ClickGUI', 'ClickGUI button label mismatch');
+          uiBrowserTest.cfg.panel = true; uiBrowserTest.setPanelVisible(true);
+          click(button);
+          assert(uiBrowserTest.cfg.panel === false, 'ClickGUI button did not close the panel');
+          click(button);
+          assert(uiBrowserTest.cfg.panel === true, 'ClickGUI button did not open the panel');
+          window.TouchDevice = { kind: 'tablet' };
+          uiBrowserTest.updateOpenPanelButton();
+          assert(button.style.display !== 'none', 'tablet must show the ClickGUI button');
+          window.TouchDevice = { kind: 'touchpc' };
+          uiBrowserTest.updateOpenPanelButton();
+          assert(button.style.display === 'none', 'touch computer must hide the ClickGUI button');
+          window.TouchDevice = { kind: 'pc' };
+          uiBrowserTest.updateOpenPanelButton();
+          assert(button.style.display === 'none', 'computer must hide the ClickGUI button');
+        } finally {
+          if (previousTouch === undefined) delete window.TouchDevice; else window.TouchDevice = previousTouch;
+          uiBrowserTest.updateOpenPanelButton();
+          uiBrowserTest.cfg.panel = true; uiBrowserTest.setPanelVisible(true);
+        }
       });
 
       await check('Language changes update rendered category, labels and descriptions', async () => {

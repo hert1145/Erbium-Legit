@@ -1,12 +1,12 @@
 {
   "name": "erbium-legit",
-  "version": "0.1.1",
+  "version": "0.2",
   "private": true,
-  "description": "Erbium-Legit userscript sources for the Bilibili Potato Epic toy game",
+  "description": "Erbium-Legit browser extension sources for the Bilibili Potato Epic toy game",
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "check": "node --check dist/Erbium-Legit.user.js",
+    "check": "node --check dist/extension/content.js",
     "test": "npm run check && npm run test:ui && npm run test:skin && npm run test:slash && npm run test:highlight && npm run test:champions && npm run test:targethud && npm run test:noshake && npm run test:aimassist && npm run test:horsens && npm run test:renderdist && npm run test:perfboost && npm run test:raidfeed && npm run test:fov && npm run test:i18n",
     "test:aimassist": "node tests/aim_assist_test.mjs",
     "test:champions": "node tests/champions2021_test.mjs",
@@ -23,6 +23,7 @@
     "test:skin": "node tests/custom_skin_test.mjs",
     "test:ui": "node tests/ui_test.mjs",
     "test:ui:browser": "node tests/ui_browser_test.cjs",
+    "test:extension:browser": "node tests/extension_browser_test.cjs",
     "snapshot": "python tools/site_snapshot.py",
     "test:snapshot": "python -m unittest discover -s tests -p site_snapshot_test.py -v"
   }

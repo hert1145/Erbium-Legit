@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Erbium-Legit",
+  "version": "{{version}}",
+  "description": "Erbium-Legit - Rise Modern ClickGUI, embedded Naven text fonts and Rise icons",
+  "minimum_chrome_version": "111",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.bilibilitoy.com/toy/potatoepic/*",
+        "https://www.bilibili.com/toy/potatoepic*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": true
+    }
+  ]
+}

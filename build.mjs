@@ -1,13 +1,13 @@
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 
 const PROJECT = dirname(fileURLToPath(import.meta.url));
 const DIST = join(PROJECT, 'dist');
+const EXTENSION = join(DIST, 'extension');
 
 const PARTS = [
-  'src/userscript.header.txt',
   'src/core/fonts.js',
   'src/main.js',
   'src/core/config.js',
@@ -20,6 +20,7 @@ const PARTS = [
   'src/ui/i18n.js',
   'src/ui/dialogs.js',
   'src/ui/panel.js',
+  'src/ui/panelbutton.js',
   'src/ui/hud.js',
   'src/ui/raidfeed.js',
   'src/render/fov.js',
@@ -31,6 +32,7 @@ const PARTS = [
   'src/render/champions2021.js',
   'src/render/targethud.js',
   'src/render/noshake.js',
+  'src/legit/aim.js',
   'src/legit/aimassist.js',
   'src/legit/horsens.js',
   'src/boot/frame.js',
@@ -63,7 +65,7 @@ const BINARY_TOKENS = [
 const pkg = JSON.parse(readFileSync(join(PROJECT, 'package.json'), 'utf8'));
 const read = relative => readFileSync(join(PROJECT, relative), 'utf8');
 
-let bundle = PARTS.map(read).join('');
+let bundle = PARTS.filter(relative => existsSync(join(PROJECT, relative))).map(read).join('');
 bundle = bundle.replace('__GUI_CSS__', read('src/ui/gui.css'));
 for (const [token, asset] of TOKENS) {
   if (!bundle.includes(token)) throw new Error('missing token ' + token);
@@ -82,11 +84,20 @@ if (bundle.includes('__NAVEN_') || bundle.includes('__FONT_') || bundle.includes
 const leftovers = bundle.match(/__[A-Z_]+__/g);
 if (leftovers) throw new Error('unresolved token: ' + leftovers[0]);
 
-mkdirSync(DIST, { recursive: true });
-writeFileSync(join(DIST, 'Erbium-Legit.user.js'), bundle);
+let manifest = read('src/manifest.json').split('{{version}}').join(pkg.version);
+if (manifest.includes('{{version}}')) throw new Error('unresolved manifest token');
+const manifestJson = JSON.parse(manifest);
+if (manifestJson.version !== pkg.version) throw new Error('manifest version mismatch');
+
+mkdirSync(EXTENSION, { recursive: true });
+writeFileSync(join(EXTENSION, 'manifest.json'), manifest);
+writeFileSync(join(EXTENSION, 'content.js'), bundle);
+const legacyOutput = join(DIST, 'Erbium-Legit.user.js');
+if (existsSync(legacyOutput)) rmSync(legacyOutput);
 
 const sha = createHash('sha256').update(bundle).digest('hex').toUpperCase();
-console.log('built   dist/Erbium-Legit.user.js');
+console.log('built   dist/extension/manifest.json');
+console.log('built   dist/extension/content.js');
 console.log('version ' + pkg.version);
 console.log('size    ' + bundle.length);
 console.log('sha256  ' + sha);

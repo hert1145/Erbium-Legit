@@ -37,6 +37,7 @@
     "GUI Scale": "菜单缩放",
     "Binds": "按键绑定",
     "ClickGUI": "功能菜单",
+    "Open ClickGUI": "打开功能菜单",
     "Configurations": "配置管理",
     "Search configurations": "搜索配置",
     "No configurations": "暂无配置",

@@ -8,7 +8,6 @@ const source = ['src/core/config.js', 'src/core/runtime.js', 'src/data/gui-items
   'src/ui/i18n.js', 'src/ui/binds.js', 'src/ui/settings.js'].map(read).join('\n');
 const plain = value => JSON.parse(JSON.stringify(value));
 const removedKeys = [
-  'legitAim', 'legitAimMode', 'legitAimFov', 'legitAimRange', 'legitAimSpeed', 'legitAimReaction', 'legitAimNoise',
   'legitRecoil', 'legitRecoilStrength', 'legitRecoilSpeed', 'legitRecoilDelay',
   'legitBallistics', 'legitBallisticsFov', 'legitBallisticsStrength', 'legitMoveFix',
   'aim', 'silent', 'trigger', 'nospread', 'noRecoil', 'noWatermark', 'esp', 'espPlayers', 'espBots',
@@ -82,7 +81,6 @@ check('defaults contain only the retained interface settings', () => {
     assert.equal(api.CONFIG_BIND_KEYS.has(key), false, 'bind whitelist excludes ' + key);
   }
   assert.deepEqual([...api.CONFIG_BIND_KEYS].sort(), ['aimAssist', 'arraylist', 'bladeSlash', 'champions2021', 'chinese', 'customSkin', 'noFireShake', 'panel', 'performance', 'performanceBoost', 'playerHighlight', 'raidFeedToChat', 'targetHud', 'watermark']);
-  assert.equal(api.CONFIG_ENUMS.legitAimMode, undefined);
   assert.equal(api.CONFIG_ENUMS.flyMode, undefined);
   assert.deepEqual(plain(api.CONFIG_ENUMS.customSkinSlim), ['Classic', 'Slim']);
   assert.deepEqual([...api.GUI_CATS], ['Render', 'Legit', 'Misc']);
@@ -216,7 +214,7 @@ check('startup repairs invalid fields and prunes removed Legit and cheat setting
     playerHighlightExcludeSelf: 'yes', playerHighlightGlow: 'yes', champions2021: 'yes', champions2021Size: 'bad', targetHud: 'yes', noFireShake: 'yes', aimAssist: 'yes', raidFeedToChat: 'yes',
     guiScale: 99, chinese: 'yes', notifications: false,
     ...Object.fromEntries(removedKeys.map((key, index) => [key, index % 2 === 0])),
-    keys: { arraylist: 'KeyA', customSkin: 'KeyK', bladeSlash: 'KeyS', playerHighlight: 'KeyH', targetHud: 'KeyT', legitAim: 'KeyL', aim: 'KeyX', thirdPerson: 'KeyU', panel: 'Numpad9' },
+    keys: { arraylist: 'KeyA', customSkin: 'KeyK', bladeSlash: 'KeyS', playerHighlight: 'KeyH', targetHud: 'KeyT', aim: 'KeyX', thirdPerson: 'KeyU', panel: 'Numpad9' },
   });
   assert.equal(api.cfg.viewFov, 0);
   assert.equal(api.cfg.renderDistance, 0);
@@ -264,23 +262,24 @@ check('startup repairs invalid fields and prunes removed Legit and cheat setting
   assert.equal(createHarness({ horizontalSensitivity: 0 }).api.cfg.horizontalSensitivity, 0);
   assert.equal(createHarness({ horizontalSensitivity: 9 }).api.cfg.horizontalSensitivity, 9);
   assert.equal(createHarness({}, '{broken json').api.cfg.viewFov, 0);
-  assert.throws(() => createHarness().api.normalizeSettings({ nospread: true, noRecoil: true, aim: true, legitAim: true }), /No recognized settings/);
+  assert.throws(() => createHarness().api.normalizeSettings({ nospread: true, noRecoil: true, aim: true, esp: true }), /No recognized settings/);
   assert.throws(() => createHarness().api.applySettings({ espPlayers: true }), /No recognized settings/);
-  assert.deepEqual(plain(createHarness().api.normalizeSettings({ watermark: false, legitAim: true })), { watermark: false });
+  assert.deepEqual(plain(createHarness().api.normalizeSettings({ watermark: false, esp: true })), { watermark: false });
 });
 
 check('removed Legit enum and profile fields cannot be imported', () => {
   const { api } = createHarness();
-  assert.throws(() => api.normalizeSettings({ legitAimMode: 'Silent' }), /No recognized settings/);
-  assert.deepEqual(plain(api.normalizeSettings({ watermark: false, legitAimMode: 'Silent' })), { watermark: false });
-  const imported = api.importProfile(JSON.stringify({ schema: 'erbium.config', version: 1, name: 'Old', settings: { viewFov: 80, legitAim: true, esp: true, nospread: true } }));
+  assert.throws(() => api.normalizeSettings({ aim: true }), /No recognized settings/);
+  assert.deepEqual(plain(api.normalizeSettings({ watermark: false, aim: true })), { watermark: false });
+  const imported = api.importProfile(JSON.stringify({ schema: 'erbium.config', version: 1, name: 'Old', settings: { viewFov: 80, esp: true, nospread: true } }));
   assert.deepEqual(plain(imported.settings), { viewFov: 80 });
-  assert.equal(JSON.stringify(api.exportProfile()).includes('legit'), false);
+  assert.equal(JSON.stringify(api.exportProfile()).includes('legitRecoil'), false);
+  assert.equal(JSON.stringify(api.exportProfile()).includes('"esp"'), false);
 });
 
 check('UI module bindings save, reject conflicts and clear, and removed bindings are rejected', () => {
   const { api, storage } = createHarness();
-  assert.throws(() => api.setModuleBinding('legitAim', 'KeyL'), /Unknown module/);
+  assert.throws(() => api.setModuleBinding('aim', 'KeyL'), /Unknown module/);
   const bindings = { aimAssist: 'KeyJ', performanceBoost: 'KeyB', raidFeedToChat: 'KeyI', watermark: 'KeyW', arraylist: 'KeyA', performance: 'KeyP', customSkin: 'KeyK', bladeSlash: 'KeyS', playerHighlight: 'KeyH', targetHud: 'KeyT', noFireShake: 'KeyN', chinese: 'KeyC', panel: 'Numpad9' };
   for (const [key, value] of Object.entries(bindings)) api.setModuleBinding(key, value);
   assert.throws(() => api.setModuleBinding('chinese', 'KeyW'), /Already bound/);
