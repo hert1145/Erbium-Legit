@@ -292,7 +292,7 @@
   function bladeOutlineRestoreState(gl, state) {
     if (!state) return;
     try {
-      if (Array.isArray(state.viewport)) gl.viewport(state.viewport[0], state.viewport[1], state.viewport[2], state.viewport[3]);
+      if (state.viewport && state.viewport.length >= 4) gl.viewport(state.viewport[0], state.viewport[1], state.viewport[2], state.viewport[3]);
       if (state.scissor) gl.enable(gl.SCISSOR_TEST); else gl.disable(gl.SCISSOR_TEST);
       if (state.cullFace) gl.enable(gl.CULL_FACE); else gl.disable(gl.CULL_FACE);
       if (state.blend) gl.enable(gl.BLEND); else gl.disable(gl.BLEND);
@@ -305,10 +305,10 @@
       }
       if (state.depthTest) gl.enable(gl.DEPTH_TEST); else gl.disable(gl.DEPTH_TEST);
       gl.depthMask(!!state.depthMask);
-      if (Array.isArray(state.colorMask) && typeof gl.colorMask === 'function') {
+      if (state.colorMask && state.colorMask.length >= 4 && typeof gl.colorMask === 'function') {
         gl.colorMask(!!state.colorMask[0], !!state.colorMask[1], !!state.colorMask[2], !!state.colorMask[3]);
       }
-      if (Array.isArray(state.clearColor)) gl.clearColor(state.clearColor[0], state.clearColor[1], state.clearColor[2], state.clearColor[3]);
+      if (state.clearColor && state.clearColor.length >= 4) gl.clearColor(state.clearColor[0], state.clearColor[1], state.clearColor[2], state.clearColor[3]);
       if (state.drawFramebuffer !== undefined && gl.DRAW_FRAMEBUFFER !== undefined) gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, state.drawFramebuffer || null);
       if (state.readFramebuffer !== undefined && gl.READ_FRAMEBUFFER !== undefined) gl.bindFramebuffer(gl.READ_FRAMEBUFFER, state.readFramebuffer || null);
       if (state.drawFramebuffer === undefined || state.readFramebuffer === undefined) gl.bindFramebuffer(gl.FRAMEBUFFER, state.framebuffer || null);
@@ -421,7 +421,8 @@
         glowActive = true;
       }
       gl.bindFramebuffer(gl.FRAMEBUFFER, savedGl.framebuffer || null);
-      if (Array.isArray(savedGl.viewport)) gl.viewport(savedGl.viewport[0], savedGl.viewport[1], savedGl.viewport[2], savedGl.viewport[3]);
+      if (savedGl.viewport && savedGl.viewport.length >= 4) gl.viewport(savedGl.viewport[0], savedGl.viewport[1], savedGl.viewport[2], savedGl.viewport[3]);
+      else gl.viewport(0, 0, width, height);
       if (savedGl.scissor) gl.enable(gl.SCISSOR_TEST); else gl.disable(gl.SCISSOR_TEST);
       if (savedGl.cullFace) gl.enable(gl.CULL_FACE); else gl.disable(gl.CULL_FACE);
       gl.colorMask(true, true, true, true);

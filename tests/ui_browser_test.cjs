@@ -479,10 +479,10 @@ async function run() {
         gl.getParameter = kind => {
           if (kind === gl.FRAMEBUFFER_BINDING || kind === gl.DRAW_FRAMEBUFFER_BINDING) return gl.drawFbo;
           if (kind === gl.READ_FRAMEBUFFER_BINDING) return gl.readFbo;
-          if (kind === gl.VIEWPORT) return gl.viewportValue.slice();
+          if (kind === gl.VIEWPORT) return new Int32Array(gl.viewportValue);
           if (kind === gl.DEPTH_WRITEMASK) return gl.depthMaskValue;
           if (kind === gl.COLOR_WRITEMASK) return gl.colorMaskValue.slice();
-          if (kind === gl.COLOR_CLEAR_VALUE) return gl.clearColorValue.slice();
+          if (kind === gl.COLOR_CLEAR_VALUE) return new Float32Array(gl.clearColorValue);
           if (kind === gl.BLEND_SRC_RGB) return gl.blend[0];
           if (kind === gl.BLEND_DST_RGB) return gl.blend[1];
           if (kind === gl.BLEND_SRC_ALPHA) return gl.blend[2];
@@ -553,6 +553,7 @@ async function run() {
         gl.drawArrays = (mode, first, count) => {
           calls.draws.push({
             mode, first, count, fb: gl.drawFbo, program: gl.program, vao: gl.vao,
+            viewport: gl.viewportValue.slice(),
             texture: unit()[10], texture1: units[21][10],
             uniforms: Object.assign({}, calls.uniforms.get(gl.program) || {}),
             blend: gl.blend.slice(), depthTest: gl.flags[gl.DEPTH_TEST], depthMask: gl.depthMaskValue,
@@ -616,7 +617,8 @@ async function run() {
           assert(calls.fbos === 4 && calls.textures === 4, 'glow buffers must be created once');
           const composite = calls.draws[5];
           assert(calls.draws[3].fb !== null && calls.draws[4].fb !== null && calls.draws[3].fb !== calls.draws[4].fb, 'blur passes must use offscreen glow targets');
-          assert(composite.fb === null && composite.uniforms.u_glow[0] === 1 && composite.texture1 === calls.draws[4].fb.tex, 'glow composite mismatch');
+          assert(calls.draws[3].viewport.join(',') === '0,0,640,360' && calls.draws[4].viewport.join(',') === '0,0,640,360', 'blur passes must use half-size glow viewports');
+          assert(composite.fb === null && composite.viewport.join(',') === '0,0,1280,720' && composite.uniforms.u_glow[0] === 1 && composite.texture1 === calls.draws[4].fb.tex, 'glow composite mismatch');
           assert(snapshot() === onBefore, 'GL state must be restored after glow');
           onGame.drawHand();
           assert(calls.draws.length === 10 && calls.fbos === 4 && calls.textures === 4, 'outline targets and programs must be cached');

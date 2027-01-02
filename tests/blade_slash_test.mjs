@@ -43,7 +43,7 @@ function createGl(options = {}) {
     blend: [100, 101, 100, 101],
     depthMaskState: true,
     colorMaskState: [true, false, true, true],
-    clearColorState: [0.1, 0.2, 0.3, 1],
+    clearColorState: [Math.fround(0.1), Math.fround(0.2), Math.fround(0.3), 1],
     shaderSources: [],
     uniformValues: new Map(),
     programs: [],
@@ -65,10 +65,10 @@ function createGl(options = {}) {
   gl.getParameter = kind => {
     if (kind === gl.FRAMEBUFFER_BINDING || kind === gl.DRAW_FRAMEBUFFER_BINDING) return gl.drawFbo;
     if (kind === gl.READ_FRAMEBUFFER_BINDING) return gl.readFbo;
-    if (kind === gl.VIEWPORT) return gl.viewportState.slice();
+    if (kind === gl.VIEWPORT) return new Int32Array(gl.viewportState);
     if (kind === gl.DEPTH_WRITEMASK) return gl.depthMaskState;
     if (kind === gl.COLOR_WRITEMASK) return gl.colorMaskState.slice();
-    if (kind === gl.COLOR_CLEAR_VALUE) return gl.clearColorState.slice();
+    if (kind === gl.COLOR_CLEAR_VALUE) return new Float32Array(gl.clearColorState);
     if (kind === gl.BLEND_SRC_RGB) return gl.blend[0];
     if (kind === gl.BLEND_DST_RGB) return gl.blend[1];
     if (kind === gl.BLEND_SRC_ALPHA) return gl.blend[2];
@@ -124,7 +124,7 @@ function createGl(options = {}) {
   gl.viewport = (x, y, w, h) => { gl.viewportState = [x, y, w, h]; };
   gl.colorMask = (r, g, b, a) => { gl.colorMaskState = [r, g, b, a]; };
   gl.depthMask = value => { gl.depthMaskState = value; };
-  gl.clearColor = (r, g, b, a) => { gl.clearColorState = [r, g, b, a]; };
+  gl.clearColor = (r, g, b, a) => { gl.clearColorState = [Math.fround(r), Math.fround(g), Math.fround(b), Math.fround(a)]; };
   gl.clear = bits => { log.clears++; if (bits & gl.DEPTH_BUFFER_BIT) gl.depthClears = (gl.depthClears || 0) + 1; };
   gl.blendFunc = (src, dst) => { gl.blend = [src, dst, src, dst]; };
   gl.blendFuncSeparate = (sr, dr, sa, da) => { gl.blend = [sr, dr, sa, da]; };
@@ -142,6 +142,7 @@ function createGl(options = {}) {
       program: gl.program,
       vao: gl.vao,
       mode, first, count,
+      viewport: gl.viewportState.slice(),
       uniforms: Object.assign({}, gl.uniformValues.get(gl.program) || {}),
       texture: unit()['10'],
       texture1: gl.units[21] ? gl.units[21]['10'] : null,
@@ -389,11 +390,14 @@ check('glow option adds separable blur passes and size controls blur spread', ()
   assert.equal(h.log.draws.length, 4);
   const maskPass = h.log.draws[0], horizontal = h.log.draws[1], vertical = h.log.draws[2], composite = h.log.draws[3];
   assert.equal(maskPass.program.id, 'program-2');
+  assert.equal(maskPass.viewport.join(','), [0, 0, 1280, 720].join(','));
   assert.equal(horizontal.mode, h.gl.TRIANGLES);
   assert.equal(horizontal.program.id, 'program-3');
   assert.notEqual(horizontal.fb, null);
   assert.notEqual(vertical.fb, null);
   assert.notEqual(horizontal.fb, vertical.fb);
+  assert.equal(horizontal.viewport.join(','), [0, 0, 640, 360].join(','));
+  assert.equal(vertical.viewport.join(','), [0, 0, 640, 360].join(','));
   assert.equal(horizontal.texture, h.log.framebuffers[0].tex);
   assert.equal(vertical.texture, horizontal.fb.tex);
   assert.equal(horizontal.uniforms.u_tex[0], 0);
@@ -406,6 +410,7 @@ check('glow option adds separable blur passes and size controls blur spread', ()
   assert.equal(vertical.uniforms.u_step[0], 0);
   assert.equal(vertical.uniforms.u_step[1], (8 / 6) / 720);
   assert.equal(composite.fb, null);
+  assert.equal(composite.viewport.join(','), [10, 20, 1100, 680].join(','));
   assert.equal(composite.texture, h.log.framebuffers[0].tex);
   assert.equal(composite.uniforms.u_glow[0], 1);
   assert.equal(composite.uniforms.u_glowOpacity[0], 0.9);
@@ -427,6 +432,32 @@ check('glow option adds separable blur passes and size controls blur spread', ()
   assert.equal(h.log.framebuffers.length, 4);
   assert.equal(h.log.textures.length, 4);
   assert.equal(h.gl.snapshot(), before);
+});
+
+check('glow composite keeps the full framebuffer viewport and restores typed GL query state', () => {
+  const h = createHarness();
+  h.api.updateBladeSlash();
+  h.cfg.bladeSlash = true;
+  h.cfg.bladeSlashGlow = true;
+  h.gl.viewportState = [0, 0, 1280, 720];
+  const before = h.gl.snapshot();
+  const game = new h.FakeGame();
+  game.drawHand();
+  const composite = h.log.draws[3];
+  assert.equal(composite.viewport.join(','), [0, 0, 1280, 720].join(','));
+  assert.equal(composite.uniforms.u_texel[0], 1 / 1280);
+  assert.equal(composite.uniforms.u_texel[1], 1 / 720);
+  assert.equal(h.gl.snapshot(), before);
+  h.gl.viewportState = [12, 24, 900, 500];
+  h.gl.clearColorState = [0.5, 0.25, 0.75, 1];
+  const customBefore = h.gl.snapshot();
+  game.drawHand();
+  const customComposite = h.log.draws[7];
+  assert.equal(customComposite.viewport.join(','), [12, 24, 900, 500].join(','));
+  assert.equal(customComposite.uniforms.u_texel[0], 1 / 1280);
+  assert.equal(customComposite.uniforms.u_texel[1], 1 / 720);
+  assert.equal(h.gl.snapshot(), customBefore);
+  assert.equal(h.gl.clearColorState.join(','), [0.5, 0.25, 0.75, 1].join(','));
 });
 
 check('glow buffers resize with the canvas and glow size stays in range', () => {
